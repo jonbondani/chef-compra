@@ -73,7 +73,7 @@ Todavía no hay capturas de una conversación con el agente ni de la cesta compl
 
 **Pruebas**
 
-![104 pruebas superadas](docs/capturas/pruebas.svg)
+![110 pruebas superadas](docs/capturas/pruebas.svg)
 
 ## Instalación
 
@@ -250,7 +250,7 @@ scripts/
   prueba_en_vivo.py     prueba de extremo a extremo contra las tiendas reales
   capturas.py           genera las capturas de este README
 recetas/                catálogo de recetas, un fichero por receta, con su índice en README.md
-tests/                  104 pruebas
+tests/                  110 pruebas
 ```
 
 No hay scrapers propios. El acceso a las tiendas lo hace [supermercapy](https://github.com/jtayped/supermercapy), fijada en la versión 0.1.0. El servidor usa el SDK oficial de MCP para Python, versión 2.
@@ -259,7 +259,7 @@ No hay scrapers propios. El acceso a las tiendas lo hace [supermercapy](https://
 
 Probado:
 
-- 104 pruebas sin red, en Python 3.11 y 3.13: lista, perfiles, menús, presupuesto, errores de uso, el recorrido completo de herramientas que sigue el agente y el formato del catálogo de recetas.
+- 110 pruebas sin red, en Python 3.11 y 3.13: lista, perfiles, menús, presupuesto, errores de uso, el recorrido completo de herramientas que sigue el agente y el formato del catálogo de recetas.
 - Lectura de datos de las cinco tiendas con respuestas grabadas de sus webs reales, incluidos tienda caída y código postal sin cobertura.
 - Arranque real del servidor por stdio y por HTTP, y que la memoria se conserva al reiniciarlo.
 

@@ -7,6 +7,7 @@ Un fichero por receta. El agente y el skill `chef-compras` leen este índice par
 | Receta | Fichero | Etiquetas | Variantes |
 |---|---|---|---|
 | Cazuela mediterránea de pollo, tomates cherry, mozzarella y huevo en airfryer | [cazuela-mediterranea-pollo-airfryer.md](cazuela-mediterranea-pollo-airfryer.md) | mediterránea, hiperproteica, low carb, airfryer | original, fitness |
+| Minibrioches de tartar de fuet con mayonesa de ajo asado y trufa | [minibrioches-tartar-de-fuet-mayonesa-trufa.md](minibrioches-tartar-de-fuet-mayonesa-trufa.md) | aperitivo, sin cocción, embutido | original |
 
 ## Añadir una receta
 
@@ -16,7 +17,7 @@ Un fichero por receta. El agente y el skill `chef-compras` leen este índice par
    | Clave | Contenido |
    |---|---|
    | `nombre` | Nombre completo del plato |
-   | `categoria` | desayuno, almuerzo, cena o merienda, separadas por comas |
+   | `categoria` | desayuno, almuerzo, cena, merienda o aperitivo, separadas por comas |
    | `raciones` | Número entero de raciones de la ficha |
    | `etiquetas` | Separadas por comas |
    | `variantes` | Separadas por comas. Si solo hay una, `original` |

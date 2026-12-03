@@ -12,7 +12,7 @@ RECETAS = sorted(f for f in CARPETA.glob("*.md") if f.name != "README.md")
 CLAVES = {"nombre", "categoria", "raciones", "etiquetas", "variantes", "alergenos"}
 SECCIONES = ["## Ingredientes", "## Macros estimados por ración", "## Preparación", "## Alérgenos",
              "## Conservación"]
-CATEGORIAS = {"desayuno", "almuerzo", "cena", "merienda"}
+CATEGORIAS = {"desayuno", "almuerzo", "cena", "merienda", "aperitivo"}
 
 
 def lista(valor):
