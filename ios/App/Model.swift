@@ -26,6 +26,7 @@ struct Quote: Codable, Identifiable {
   var store: String
   var cents: Int
   var source: String
+  var lidlPlus: Bool? = nil
   var pack: Double? = nil
   var ean: String? = nil
   var date = Date()
@@ -99,10 +100,14 @@ struct Book: Codable {
   var custom: [String: Basket]?
   var codes: [String: Food]?
   var expiry: [Food: Date]?
+  var lidlPlus: Bool?
   var travel: Int?
   var dishes: [String: Basket] { recipes.merging(custom ?? [:]) { a, _ in a } }
   func prices(_ food: Food) -> [Quote] {
-    let rows = history.filter { $0.food == food && $0.cents > 0 }.sorted { $0.date > $1.date }
+    let rows = history.filter {
+      $0.food == food && $0.cents > 0
+        && ($0.lidlPlus != true || (lidlPlus == true && $0.date.timeIntervalSinceNow > -86400))
+    }.sorted { $0.date > $1.date }
     var seen = Set<String>()
     return rows.filter { seen.insert($0.store).inserted }.sorted {
       ($0.cents, $0.store) < ($1.cents, $1.store)
@@ -226,6 +231,12 @@ struct SearchResult: Decodable {
     switch code {
     case "ok": return "Precio encontrado"
     case "fallback": return "Precio de otra zona"
+    case "members_only": return "Solo con Lidl Plus"
+    case "plus": return "Precio Lidl Plus"
+    case "national": return "Sin zona confirmada"
+    case "blocked": return "Consulta bloqueada"
+    case "blocked_catalog": return "Catálogo · consulta bloqueada"
+    case "catalog": return "Catálogo de referencia"
     case "empty": return "Sin coincidencia comparable"
     default: return "No disponible"
     }

@@ -32,7 +32,7 @@ class Prices(unittest.TestCase):
             {"nombre": "Copos de avena 500 g", "precio_por_unidad": "1.64 €/kg"},
         ]}
         result = live("Avena", "kg", "28001")
-        search.assert_called_once_with("Avena", stores, "28001", 50)
+        search.assert_called_once_with("Avena", stores, "28001", 50, generales=("carrefour",))
         self.assertEqual(len(result["status"]), 5)
         self.assertEqual(result["status"]["Carrefour"], "error")
         self.assertEqual(result["status"]["Dia"], "ok")
@@ -62,5 +62,19 @@ class Prices(unittest.TestCase):
             "lidl":{"productos":[{"nombre":"Avena","solo_socios":True,"precio":.35,"formato":"500 g"}]}
         }
         result=live("Avena","kg","28001")
-        self.assertEqual(result["status"],{"Carrefour":"blocked","Aldi":"ok","Lidl":"empty"})
+        self.assertEqual(result["status"],{"Carrefour":"blocked","Aldi":"ok","Lidl":"members_only"})
         self.assertEqual(result["prices"][0]["cents"],146)
+        member = live("Avena","kg","28001",True)
+        self.assertEqual(member["status"]["Lidl"],"plus")
+        self.assertTrue(member["prices"][-1]["lidlPlus"])
+
+    @patch("supermercados_mcp.ios.tiendas.buscar")
+    def test_pan(self, search):
+        from supermercados_mcp.ios import search as live
+        search.return_value = {"carrefour":{"productos":[
+            {"nombre":"Pan rallado","precio_por_unidad":"1.00 €/kg"},
+            {"nombre":"Pan integral","precio_por_unidad":"2.00 €/kg"}]}}
+        result=live("Pan","kg","28001")
+        self.assertEqual(result["prices"][0]["cents"],200)
+        self.assertEqual(result["status"]["Carrefour"],"national")
+        self.assertEqual(live("Pan rallado","kg","28001")["prices"][0]["cents"],100)

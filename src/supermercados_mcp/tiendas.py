@@ -181,17 +181,19 @@ def _error(error: Exception) -> dict[str, Any]:
 
 
 def _en_paralelo(
-    tiendas: list[str], cp: str | None, tarea: Callable[[str, BaseClient], Any]
+    tiendas: list[str], cp: str | None, tarea: Callable[[str, BaseClient], Any],
+    generales: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Ejecuta ``tarea`` en cada tienda; el fallo de una no oculta a las demás."""
 
     def una(tienda: str) -> Any:
+        zona = None if tienda in generales else cp
         try:
-            with POOL.usar(tienda, cp) as cliente:
+            with POOL.usar(tienda, zona) as cliente:
                 resultado = tarea(tienda, cliente)
         except (SupermercapyError, ErrorDeUso) as error:
             return _error(error)
-        aviso = POOL.avisos.get((tienda, cp))
+        aviso = POOL.avisos.get((tienda, zona))
         if aviso and isinstance(resultado, dict):
             resultado["aviso"] = aviso
         return resultado
@@ -205,7 +207,8 @@ def _limite(cliente: BaseClient, limite: int) -> int:
     return max(1, min(limite, maximo))
 
 
-def buscar(consulta: str, tiendas: list[str], cp: str | None, limite: int) -> dict[str, Any]:
+def buscar(consulta: str, tiendas: list[str], cp: str | None, limite: int, *,
+           generales: tuple[str, ...] = ()) -> dict[str, Any]:
     consulta = consulta.strip()
     if not consulta:
         raise ErrorDeUso("la consulta no puede estar vacía")
@@ -217,7 +220,7 @@ def buscar(consulta: str, tiendas: list[str], cp: str | None, limite: int) -> di
             "productos": [resumen(p, tienda) for p in pagina.products[:limite]],
         }
 
-    return _en_paralelo(tiendas, cp, tarea)
+    return _en_paralelo(tiendas, cp, tarea, generales)
 
 
 def comparar(consulta: str, tiendas: list[str], cp: str | None, limite: int) -> dict[str, Any]:

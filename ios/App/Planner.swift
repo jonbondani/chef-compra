@@ -74,7 +74,7 @@ struct AddFood: View {
             h.week.extras[f, default: 0] += n
             h.week.done.remove(f)
             h.week.pantry.remove(f)
-            h.lookup(f)
+            h.lookup(f, compare: true)
             dismiss()
           }.disabled(name.clean.isEmpty || count.number == nil)
         }

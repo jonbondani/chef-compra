@@ -109,7 +109,9 @@ func label(_ date: Date) -> String {
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     let cp = postalCode
-    request.httpBody = try JSONEncoder().encode(["name": f.name, "unit": f.unit, "cp": cp])
+    request.httpBody = try JSONSerialization.data(withJSONObject: [
+      "name": f.name, "unit": f.unit, "cp": cp, "lidlPlus": book.lidlPlus == true,
+    ])
     let (data, response) = try await URLSession.shared.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
       throw URLError(.badServerResponse)
@@ -120,12 +122,16 @@ func label(_ date: Date) -> String {
       $0.food == f && shops.contains($0.store) && (1...10_000_000).contains($0.cents)
     }.map { row in
       var quote = row
-      quote.source += result.status[row.store] == "fallback" ? " · Otra zona" : " · CP " + cp
+      switch result.status[row.store] {
+      case "ok": quote.source += " · CP " + cp
+      case "fallback": quote.source += " · Otra zona"
+      default: break
+      }
       return quote
     }
   }
 
-  func lookup(_ f: Food, manual: Bool = false) {
+  func lookup(_ f: Food, manual: Bool = false, compare: Bool = false) {
 
     guard busy.insert(f).inserted else { return }
     Task {
@@ -137,7 +143,20 @@ func label(_ date: Date) -> String {
         var matches = ((try? await catalog()) ?? []).filter {
           $0.food == f && (1...10_000_000).contains($0.cents)
         }
-        if matches.isEmpty { matches = try await livePrices(f) }
+        if matches.isEmpty || manual || compare {
+          do {
+            let live = try await livePrices(f)
+            let seen = Set(live.map(\.store))
+            matches = live + matches.filter { !seen.contains($0.store) }
+            for row in matches where !seen.contains(row.store) {
+              let blocked = reports[f]?[row.store] == "blocked"
+              reports[f]?[row.store] = blocked ? "blocked_catalog" : "catalog"
+            }
+          } catch {
+            if matches.isEmpty { throw error }
+            failed.insert(f)
+          }
+        }
         if matches.isEmpty { stale.insert(f) } else { stale.remove(f) }
         if matches.isEmpty && manual {
           message = "Sin novedades. Conservamos el último precio conocido."
@@ -290,13 +309,17 @@ struct Shopping: View {
                   if let q, q.quantity(n) > n + 0.00001 {
                     small("Comprar " + qty(q.quantity(n)) + " " + f.unit)
                   }
+                  if q?.lidlPlus == true { small("Solo Lidl Plus") }
                   Text(f.name).bold().strikethrough(done)
                   if h.searching.contains(f) {
                     small("Buscando en 5 supermercados…")
                   } else if h.failed.contains(f) {
                     small("Consulta fallida · toca para reintentar")
                   } else if let result = h.reports[f] {
-                    let count = result.values.filter { $0 == "ok" || $0 == "fallback" }.count
+                    let count = result.values.filter {
+                      ["ok", "plus", "fallback", "national", "catalog", "blocked_catalog"].contains(
+                        $0)
+                    }.count
                     small(
                       count == 0
                         ? "Sin precios nuevos en esta unidad"

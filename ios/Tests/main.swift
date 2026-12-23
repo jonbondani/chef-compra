@@ -51,3 +51,12 @@ let menu = book.suggest(Week(), people: 2, budget: 20000, avoid: "pollo", prefer
 precondition(menu.meals.count == 14 && menu.basket[chicken] == nil)
 precondition(book.suggest(Week(), people: 3, budget: 1, avoid: "", prefer: "") == nil)
 print("OK · pollo, formatos, desplazamientos y preferencias")
+var offers = Book()
+offers.history = [
+  Quote(store: "Lidl", cents: 700, source: "Test", lidlPlus: true, name: "Pollo", unit: "kg")
+]
+precondition(offers.prices(chicken).isEmpty)
+offers.lidlPlus = true
+precondition(offers.prices(chicken).first?.cents == 700)
+offers.history[0].date = Date(timeIntervalSinceNow: -90000)
+precondition(offers.prices(chicken).isEmpty)

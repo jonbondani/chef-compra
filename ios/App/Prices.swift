@@ -11,21 +11,32 @@ struct Catalog: View {
     List {
       Button("Ticket, foto o precio manual", systemImage: "camera.fill") { scan = true }
       Button("Actualizar precios") {
-        for f in Set(h.book.history.map(\.food)).union(h.week.basket.keys) { h.lookup(f) }
+        for f in Set(h.book.history.map(\.food)).union(h.week.basket.keys) {
+          h.lookup(f, compare: h.week.basket[f] != nil)
+        }
       }
       small(h.catalogStatus)
+      Toggle(
+        "Incluir ofertas Lidl Plus",
+        isOn: Binding(
+          get: { h.book.lidlPlus == true },
+          set: { value in
+            h.book.lidlPlus = value
+            h.reports.removeAll()
+            for f in h.week.basket.keys { h.lookup(f, compare: true) }
+          }))
       DisclosureGroup("Zona de búsqueda · " + h.postalCode) {
         TextField("Código postal", text: $cp).keyboardType(.numberPad).onAppear {
           cp = h.postalCode
         }
         Button("Guardar y actualizar lista") {
           h.postalCode = cp
-          for f in h.week.basket.keys { h.lookup(f) }
+          for f in h.week.basket.keys { h.lookup(f, compare: true) }
         }.disabled(
           cp.range(of: #"^(0[1-9]|[1-4][0-9]|5[0-2])[0-9]{3}$"#, options: .regularExpression) == nil
         )
         small(
-          "Para productos fuera del catálogo se envían nombre, unidad y código postal al servicio de búsqueda. El historial conserva las zonas anteriores."
+          "Al consultar precios se envían el nombre, la unidad, el código postal y la preferencia de Lidl Plus. Carrefour usa su catálogo general. El historial conserva las zonas anteriores."
         )
       }
       ForEach((h.book.expiry ?? [:]).keys.sorted { $0.name < $1.name }) { f in

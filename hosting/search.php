@@ -15,15 +15,33 @@ $cp = $input['cp'] ?? '';
 if (!is_string($name) || !preg_match("~^[\\p{L}\\p{N}][\\p{L}\\p{N} .,'’%&()+/-]{0,79}$~uD", $name)
     || !is_string($cp) || !preg_match('/^(0[1-9]|[1-4][0-9]|5[0-2])[0-9]{3}$/D', $cp)
     || !in_array($unit, ['kg','l','ud'], true)) failSearch(400);
-$body = json_encode(compact('name','unit','cp'));
-$key = hash('sha256', $body);
+$lidlPlus = ($input['lidlPlus'] ?? false) === true;
+$body = json_encode(compact('name','unit','cp','lidlPlus'));
+$key = hash('sha256', 'v4:'.$body);
+function respond(array $data,string $dir,string $name,string $unit): never {
+    // Solo usar referencias recientes. Nunca cambiar la fecha ni atribuirles el CP del cliente.
+    $catalog = $dir.'/prices.json';
+    if (is_file($catalog)) {
+        $rows = json_decode(file_get_contents($catalog),true);
+        foreach ($rows ?: [] as $row) {
+            $store = $row['store'];
+            $state = $data['status'][$store] ?? '';
+            if (!in_array($state,['blocked','empty','error'],true)
+                || $row['unit'] !== $unit || !preg_match('~^'.preg_quote($name,'~').'$~iuD',$row['name'])
+                || $row['date'] + 978307200 < time()-48*3600) continue;
+            $data['prices'][] = $row;
+            $data['status'][$store] = $state==='blocked' ? 'blocked_catalog' : 'catalog';
+        }
+    }
+    exit(json_encode($data));
+}
 // Tamaño limitado incluso si se consultan muchos productos distintos.
 $cache = $dir.'/lookup-'.substr($key,0,3);
 $lock = fopen($cache.'.lock','c');
 if (!$lock || !flock($lock,LOCK_EX)) failSearch(503);
 if (is_file($cache)) {
     $old = json_decode(file_get_contents($cache),true);
-    if (($old['key'] ?? '') === $key && $old['until'] > time()) exit(json_encode($old['data']));
+    if (($old['key'] ?? '') === $key && $old['until'] > time()) respond($old['data'],$dir,$name,$unit);
 }
 $limit = fopen($dir.'/search-rate','c+');
 if (!$limit || !flock($limit,LOCK_EX)) failSearch(503);
@@ -45,4 +63,4 @@ fclose($pipes[1]);
 if (proc_close($process)!==0 || !isset($data['prices'],$data['status'])) failSearch(502);
 $until = time() + ($data['prices'] ? 1800 : 90);
 file_put_contents($cache,json_encode(compact('key','until','data')));
-echo json_encode($data);
+respond($data,$dir,$name,$unit);

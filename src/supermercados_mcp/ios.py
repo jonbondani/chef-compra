@@ -18,16 +18,16 @@ def quotes(name, unit, cp=None):
     return search(name, unit, cp)["prices"]
 
 
-def search(name, unit, cp):
+def search(name, unit, cp, lidl_plus=False):
     name = name.strip()
     if not words(name) or len(name) > 80 or unit not in ('kg', 'l', 'ud'):
         raise ValueError
-    data = tiendas.buscar(name, list(tiendas.POR_DEFECTO), cp, 50)
+    data = tiendas.buscar(name, list(tiendas.POR_DEFECTO), cp, 50, generales=("carrefour",))
     result = []
     status = {}
     for store, page in data.items():
         status[store.capitalize()] = "error" if "error" in page else "empty"
-        if page.get("error") == "ChallengedError":
+        if page.get("error") in {"ChallengedError", "BlockedError"}:
             status[store.capitalize()] = "blocked"
         candidates = []
         for p in page.get('productos', []):
@@ -39,18 +39,32 @@ def search(name, unit, cp):
             tokens = words(title)
             if query == ["avena"] and tokens[:3] == ["copos", "de", "avena"]:
                 tokens = tokens[2:]
-            if tokens[:len(query)] != query or p.get("disponible") is False or p.get("solo_socios"):
+            if tokens[:len(query)] != query or p.get("disponible") is False:
+                continue
+            if query == ["pan"] and set(tokens) & {"rallado", "panko", "picos", "picatostes"}:
                 continue
             if (query == ["arroz"] and tokens[1:3] == ["con", "leche"]
                     or query == ["leche"] and tokens[1:2] == ["de"]):
                 continue
             cents, pack = comparable(p, unit)
             if cents:
-                candidates.append((cents, title, pack or 0, str(p.get("ean") or "")))
+                member = bool(p.get("solo_socios"))
+                if member and (store != "lidl" or not lidl_plus):
+                    if store == "lidl":
+                        status["Lidl"] = "members_only"
+                    continue
+                candidates.append((cents, member, title, pack or 0, str(p.get("ean") or "")))
         if candidates:
             status[store.capitalize()] = "fallback" if page.get("aviso") else "ok"
-            cents, title, pack, ean = min(candidates)
+            cents, member, title, pack, ean = min(candidates)
+            if store == "carrefour":
+                status["Carrefour"] = "national"
+                title += " · Sin zona confirmada"
             result.append(dict(store=store.capitalize(), cents=cents, source=title))
+            if member:
+                result[-1]["lidlPlus"] = True
+                result[-1]["source"] += " · Solo Lidl Plus"
+                status["Lidl"] = "plus"
             if ean.isdigit() and len(ean) in (8, 12, 13, 14):
                 result[-1]["ean"] = ean
             if pack:
@@ -98,7 +112,7 @@ if __name__ == '__main__':
         cp = tiendas.codigo_postal(request["cp"])
         if not cp:
             raise ValueError("Se necesita un código postal")
-        result = search(request["name"], request["unit"], cp)
+        result = search(request["name"], request["unit"], cp, request.get("lidlPlus") is True)
         for row in result["prices"]:
             row.update(name=request["name"], unit=request["unit"], date=time.time()-978307200)
         print(json.dumps(result))
