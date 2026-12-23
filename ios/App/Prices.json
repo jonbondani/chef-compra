@@ -1,0 +1,236 @@
+[
+  {
+    "store": "Carrefour",
+    "cents": 115,
+    "source": "Arroz categoría primera Carrefour 1 kg. ",
+    "name": "Arroz",
+    "unit": "kg",
+    "date": 819712262.277164,
+    "pack": 1.0
+  },
+  {
+    "store": "Dia",
+    "cents": 115,
+    "source": "Arroz extra Dia Arrozona 1 Kg",
+    "name": "Arroz",
+    "unit": "kg",
+    "date": 819712262.2771671,
+    "pack": 1.0
+  },
+  {
+    "store": "Carrefour",
+    "cents": 400,
+    "source": "Tomate cherry pera 250 g",
+    "name": "Tomate",
+    "unit": "kg",
+    "date": 819712262.769825,
+    "pack": 0.25
+  },
+  {
+    "store": "Dia",
+    "cents": 350,
+    "source": "Pollo entero Selección de Dia 2.1 Kg aprox.",
+    "name": "Pollo",
+    "unit": "kg",
+    "date": 819712263.253336
+  },
+  {
+    "store": "Carrefour",
+    "cents": 120,
+    "source": "Pasta espaguetis Carrefour Classic 1 kg.",
+    "name": "Pasta",
+    "unit": "kg",
+    "date": 819712263.6975639,
+    "pack": 1.0
+  },
+  {
+    "store": "Dia",
+    "cents": 170,
+    "source": "Pasta de tiburones Dia Al Diante 500 g",
+    "name": "Pasta",
+    "unit": "kg",
+    "date": 819712263.697566,
+    "pack": 0.5
+  },
+  {
+    "store": "Aldi",
+    "cents": 158,
+    "source": "Pasta tiburones",
+    "name": "Pasta",
+    "unit": "kg",
+    "date": 819712263.697567
+  },
+  {
+    "store": "Carrefour",
+    "cents": 22,
+    "source": "Huevos Frescos Carrefour El Mercado 24 ud.",
+    "name": "Huevos",
+    "unit": "ud",
+    "date": 819712264.244977,
+    "pack": 24.0
+  },
+  {
+    "store": "Dia",
+    "cents": 22,
+    "source": "Huevos medianos M Dia 24 unidades",
+    "name": "Huevos",
+    "unit": "ud",
+    "date": 819712264.2449789,
+    "pack": 24.0
+  },
+  {
+    "store": "Carrefour",
+    "cents": 98,
+    "source": "Patata lavada 5 kg + 1 kg",
+    "name": "Patata",
+    "unit": "kg",
+    "date": 819712264.711307
+  },
+  {
+    "store": "Carrefour",
+    "cents": 139,
+    "source": "Cebolla Carrefour 1 kg",
+    "name": "Cebolla",
+    "unit": "kg",
+    "date": 819712265.1648641,
+    "pack": 1.0
+  },
+  {
+    "store": "Dia",
+    "cents": 69,
+    "source": "Cebolla malla 1 kg",
+    "name": "Cebolla",
+    "unit": "kg",
+    "date": 819712265.164866,
+    "pack": 1.0
+  },
+  {
+    "store": "Carrefour",
+    "cents": 150,
+    "source": "Calabacín Simpl 1,5 kg",
+    "name": "Calabacín",
+    "unit": "kg",
+    "date": 819712265.5836108,
+    "pack": 1.5
+  },
+  {
+    "store": "Dia",
+    "cents": 229,
+    "source": "Calabacín unidad 650 g aprox.",
+    "name": "Calabacín",
+    "unit": "kg",
+    "date": 819712265.5836129
+  },
+  {
+    "store": "Dia",
+    "cents": 175,
+    "source": "Lentejas pardinas Dia Vegecampo 1 Kg",
+    "name": "Lentejas",
+    "unit": "kg",
+    "date": 819712266.1085739,
+    "pack": 1.0
+  },
+  {
+    "store": "Carrefour",
+    "cents": 99,
+    "source": "Zanahoria 1,5 kg aprox",
+    "name": "Zanahoria",
+    "unit": "kg",
+    "date": 819712266.657084
+  },
+  {
+    "store": "Dia",
+    "cents": 119,
+    "source": "Zanahoria 1 Kg",
+    "name": "Zanahoria",
+    "unit": "kg",
+    "date": 819712266.6570859,
+    "pack": 1.0
+  },
+  {
+    "store": "Carrefour",
+    "cents": 81,
+    "source": "Leche desnatada Carrefour brik 1 l.",
+    "name": "Leche",
+    "unit": "l",
+    "date": 819712267.2125351,
+    "pack": 1.0
+  },
+  {
+    "store": "Dia",
+    "cents": 81,
+    "source": "Leche desnatada Dia Láctea 1 L",
+    "name": "Leche",
+    "unit": "l",
+    "date": 819712267.212537,
+    "pack": 1.0
+  },
+  {
+    "store": "Carrefour",
+    "cents": 181,
+    "source": "Pan de Pueblo sin aditivos 1 ud.",
+    "name": "Pan",
+    "unit": "kg",
+    "date": 819712267.6833761
+  },
+  {
+    "store": "Aldi",
+    "cents": 137,
+    "source": "Pan de molde integral",
+    "name": "Pan",
+    "unit": "kg",
+    "date": 819712267.683378
+  },
+  {
+    "store": "Carrefour",
+    "cents": 465,
+    "source": "Manzana pink lady 4 ud",
+    "name": "Manzana",
+    "unit": "kg",
+    "date": 819712268.2031229
+  },
+  {
+    "store": "Dia",
+    "cents": 199,
+    "source": "Manzana Golden 1 Kg",
+    "name": "Manzana",
+    "unit": "kg",
+    "date": 819712268.203124,
+    "pack": 1.0
+  },
+  {
+    "store": "Dia",
+    "cents": 245,
+    "source": "Plátano de canarias 1 Kg aprox.",
+    "name": "Plátano",
+    "unit": "kg",
+    "date": 819712268.7322371
+  },
+  {
+    "store": "Carrefour",
+    "cents": 209,
+    "source": "Espinacas en hojas ultracongeladas Carrefour Extra 1 kg.",
+    "name": "Espinacas",
+    "unit": "kg",
+    "date": 819712269.082485,
+    "pack": 1.0
+  },
+  {
+    "store": "Dia",
+    "cents": 211,
+    "source": "Espinacas cortadas Dia Vegecampo 450 g",
+    "name": "Espinacas",
+    "unit": "kg",
+    "date": 819712269.0824859,
+    "pack": 0.45
+  },
+  {
+    "store": "Carrefour",
+    "cents": 1236,
+    "source": "Queso de mezcla semicurado ya cortado Carrefour Classic cuña de 250 g",
+    "name": "Queso",
+    "unit": "kg",
+    "date": 819712270.3034859,
+    "pack": 0.25
+  }
+]

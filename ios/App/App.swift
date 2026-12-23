@@ -1,0 +1,288 @@
+import SwiftUI
+
+let green = Color(red: 0.03, green: 0.32, blue: 0.24)
+func money(_ n: Int) -> String {
+  (Double(n) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "es_ES")))
+}
+func qty(_ n: Double) -> String {
+  n.formatted(.number.precision(.fractionLength(0...3)).locale(Locale(identifier: "es_ES")))
+}
+func small(_ s: String) -> some View { Text(s).font(.subheadline).foregroundStyle(.secondary) }
+let calendar = Calendar(identifier: .iso8601)
+func day(_ start: Date, _ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: start)! }
+func label(_ date: Date) -> String {
+  date.formatted(.dateTime.locale(Locale(identifier: "es")).day().month(.abbreviated))
+}
+
+@MainActor @Observable final class Home {
+  static let path = URL.documentsDirectory.appending(path: "Chef.json")
+  var message = ""
+  var damaged = false
+  var family = UserDefaults.standard.string(forKey: "family") ?? "" {
+    didSet { UserDefaults.standard.set(family, forKey: "family") }
+  }
+  var syncing = false
+  var syncStatus = "Conectando…"
+  var conflict: SharedWeek?
+  var conflictKey = ""
+  var forceUpload = false
+  var book: Book {
+    didSet {
+      guard !damaged else {
+        message = "Archivo dañado. Los cambios solo estarán disponibles durante esta sesión."
+        return
+      }
+      do { try JSONEncoder().encode(book).write(to: Self.path, options: .atomic) } catch {
+        message = "No se pudo guardar la compra."
+      }
+    }
+  }
+  var start = calendar.dateInterval(of: .weekOfYear, for: Date())!.start {
+    didSet {
+      conflict = nil
+      forceUpload = false
+    }
+  }
+  var key: String {
+    let c = calendar.dateComponents([.year, .month, .day], from: start)
+    return "\(c.year!)-\(c.month!)-\(c.day!)"
+  }
+  var week: Week {
+    get { book.weeks[key] ?? Week() }
+    set { book.weeks[key] = newValue }
+  }
+  var store = ""
+  var busy = Set<Food>()
+  init() {
+    if FileManager.default.fileExists(atPath: Self.path.path) {
+      do { book = try JSONDecoder().decode(Book.self, from: Data(contentsOf: Self.path)) } catch {
+        book = Book()
+        damaged = true
+        message = "Error al leer la copia local. Revisa el archivo antes de editar."
+      }
+    } else {
+      let url = Bundle.main.url(forResource: "Prices", withExtension: "json")!
+      book = Book(
+        history: (try? JSONDecoder().decode([Quote].self, from: Data(contentsOf: url))) ?? [])
+    }
+  }
+  var fetching: Task<[Quote], Error>?
+  var stale = Set<Food>()
+  var catalogStatus = "Se conserva el último precio conocido"
+  func catalog() async throws -> [Quote] {
+    if let fetching { return try await fetching.value }
+    let task = Task { () throws -> [Quote] in
+      for host in [
+        endpoint + "/prices.php",
+        "https://raw.githubusercontent.com/jonbondani/chef-compra/catalog/prices.json",
+      ] {
+        do {
+          let (data, response) = try await URLSession.shared.data(
+            for: URLRequest(url: URL(string: host)!, timeoutInterval: 8))
+          guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+          let rows = try JSONDecoder().decode([Quote].self, from: data)
+          guard !rows.isEmpty else { continue }
+          catalogStatus =
+            host.hasPrefix(endpoint)
+            ? "Catálogo · reclamatucomunidad.com" : "Catálogo de respaldo · GitHub"
+          return rows
+        } catch { continue }
+      }
+      catalogStatus = "Sin conexión · precios históricos"
+      throw URLError(.cannotConnectToHost)
+    }
+    fetching = task
+    defer { fetching = nil }
+    return try await task.value
+  }
+  func lookup(_ f: Food, manual: Bool = false) {
+
+    guard busy.insert(f).inserted else { return }
+    Task {
+      defer { busy.remove(f) }
+      do {
+
+        let matches = try await catalog().filter {
+          $0.food == f && (1...10_000_000).contains($0.cents)
+        }
+        if matches.isEmpty { stale.insert(f) } else { stale.remove(f) }
+        if matches.isEmpty && manual {
+          message = "Sin novedades. Conservamos el último precio conocido."
+        }
+        for m in matches {
+          if let old = book.prices(f).first(where: { $0.store == m.store }), old.date >= m.date {
+            continue
+          }
+          save(m)
+        }
+      } catch {
+        stale.insert(f)
+        if manual { message = "Catálogo no disponible. Conservamos el historial." }
+      }
+    }
+  }
+}
+
+@main struct Chef: App {
+  @Environment(\.scenePhase) var phase
+  @State private var h = Home()
+  var body: some Scene {
+    WindowGroup {
+      TabView {
+        NavigationStack { Shopping() }.tabItem { Label("Compra", systemImage: "basket") }
+        NavigationStack { Planner() }.tabItem { Label("Menú", systemImage: "calendar") }
+        NavigationStack { Catalog() }.tabItem { Label("Precios", systemImage: "tag") }
+      }.environment(h).environment(\.locale, Locale(identifier: "es_ES"))
+        .task(id: phase) { if phase == .active { for f in h.week.basket.keys { h.lookup(f) } } }
+        .task(id: h.family + h.key + String(describing: phase)) {
+          guard phase == .active, !h.family.isEmpty else { return }
+          while !Task.isCancelled {
+            await h.sync()
+            try? await Task.sleep(for: .seconds(5))
+          }
+        }
+        .tint(
+          Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .systemMint : UIColor(green) })
+        )
+        .alert(
+          "Chef Compra",
+          isPresented: Binding(get: { !h.message.isEmpty }, set: { _ in h.message = "" })
+        ) {
+          Button("Aceptar") {}
+        } message: {
+          Text(h.message)
+        }
+    }
+  }
+}
+struct Dates: View {
+  @Environment(Home.self) var h
+  var body: some View {
+    HStack {
+      Button("Anterior", systemImage: "chevron.left") { h.start = day(h.start, -7) }.labelStyle(
+        .iconOnly)
+      Spacer()
+      Button(label(h.start) + " – " + label(day(h.start, 6))) {
+        h.start = calendar.dateInterval(of: .weekOfYear, for: Date())!.start
+      }.font(.headline)
+      Spacer()
+      Button("Siguiente", systemImage: "chevron.right") { h.start = day(h.start, 7) }.labelStyle(
+        .iconOnly)
+    }.buttonStyle(.borderless)
+  }
+}
+struct Shopping: View {
+  @Environment(Home.self) var h
+  @State var add = false
+  @State var detail: Food?
+  var body: some View {
+    let w = h.week
+    let bill = Bill(w, h.book, h.store)
+    List {
+      Dates()
+      NavigationLink("Familia y desplazamientos") { Family() }
+      if !w.basket.isEmpty {
+        VStack(alignment: .leading, spacing: 9) {
+          Menu {
+            ForEach([""] + shops, id: \.self) { s in
+              let b = Bill(w, h.book, s)
+              Button(
+                (s.isEmpty ? "Mejor combinación" : s) + " · " + money(b.total)
+                  + (b.fallback.isEmpty ? "" : " estimado")
+                  + (b.missing > 0 ? " (faltan \(b.missing))" : " (+\(money(b.extra)))")
+              ) { h.store = s }
+            }
+          } label: {
+            HStack {
+              Text(h.store.isEmpty ? "Mejor combinación" : h.store).bold()
+              Image(systemName: "chevron.down.circle.fill")
+            }
+          }.buttonStyle(.borderless).tint(.white)
+          Text(money(bill.total)).font(.system(.largeTitle, design: .rounded, weight: .bold))
+            .monospacedDigit()
+          if bill.missing > 0 {
+            Text("Subtotal · \(bill.missing) sin precio").bold().foregroundStyle(.yellow)
+          }
+          Text(
+            h.store.isEmpty
+              ? "Compra óptima · viajes \(money(bill.trips))"
+              : "+\(money(bill.extra)) frente al mínimo comparable"
+          ).font(.subheadline)
+          if !bill.fallback.isEmpty {
+            Text("Estimación con \(bill.fallback.count) precios de otros comercios").font(.caption)
+          }
+          ProgressView(
+            value: Double(w.done.subtracting(w.pantry).intersection(w.basket.keys).count),
+            total: Double(max(1, w.basket.count - w.pantry.count))
+          ).tint(.mint)
+        }.foregroundStyle(.white).padding(.vertical, 6).listRowBackground(green)
+      }
+      Button("Añadir producto", systemImage: "plus.circle.fill") { add = true }.font(.headline)
+      if w.basket.isEmpty {
+        ContentUnavailableView(
+          "Lista vacía", systemImage: "basket",
+          description: Text("Añade productos o elige platos en Menú."))
+      }
+      Section {
+        ForEach(w.basket.keys.sorted { $0.name < $1.name }) { f in
+          let q = bill.items[f]
+          let n = w.basket[f] ?? 0
+          let pantry = w.pantry.contains(f)
+          let done = w.done.contains(f)
+          HStack(spacing: 12) {
+            Button(
+              "Comprado",
+              systemImage: pantry ? "house.fill" : done ? "checkmark.circle.fill" : "circle"
+            ) {
+              if pantry {
+                h.week.pantry.remove(f)
+              } else if done {
+                h.week.done.remove(f)
+              } else {
+                h.week.done.insert(f)
+              }
+            }.labelStyle(.iconOnly).font(.title2)
+            Button {
+              detail = f
+            } label: {
+              HStack {
+                VStack(alignment: .leading) {
+                  if let q,
+                    bill.fallback.contains(f) || h.stale.contains(f)
+                      || q.date.timeIntervalSinceNow < -604800
+                  {
+                    small("Histórico · " + label(q.date))
+                  }
+                  if let q, q.quantity(n) > n + 0.00001 {
+                    small("Comprar " + qty(q.quantity(n)) + " " + f.unit)
+                  }
+                  Text(f.name).bold().strikethrough(done)
+                  small("\(qty(n)) \(f.unit) · " + (pantry ? "En casa" : q?.store ?? "Sin precio"))
+                }
+                Spacer()
+                if h.busy.contains(f) { ProgressView() }
+                if let q { Text(money(q.cost(n))).monospacedDigit() }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+              }.contentShape(Rectangle())
+            }.foregroundStyle(.primary)
+          }.buttonStyle(.borderless)
+            .swipeActions {
+              if w.extras[f] != nil {
+                Button("Quitar extra", role: .destructive) { h.week.extras[f] = nil }
+              }
+              Button(pantry ? "Comprar" : "En casa") {
+                if pantry { h.week.pantry.remove(f) } else { h.week.pantry.insert(f) }
+              }.tint(.orange)
+            }
+        }
+      } footer: {
+        if !w.basket.isEmpty {
+          Text(
+            "Envases completos si se conoce el formato. El resto se estima por cantidad. Incluye lo marcado como comprado. Desliza para excluir lo que ya tienes."
+          )
+        }
+      }
+    }.navigationTitle("Mi compra").sheet(isPresented: $add) { AddFood() }
+      .sheet(item: $detail) { f in NavigationStack { History(food: f) } }
+  }
+}

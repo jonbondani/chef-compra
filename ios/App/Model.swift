@@ -1,0 +1,219 @@
+import Foundation
+
+let shops = ["Mercadona", "Carrefour", "Dia", "Lidl", "Aldi"]
+let units = ["kg", "l", "ud"]
+extension String {
+  var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+  var key: String {
+    clean.folding(
+      options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
+  }
+  var number: Double? {
+    guard let n = Double(clean.replacingOccurrences(of: ",", with: ".")), n.isFinite, n > 0,
+      n <= 100000
+    else { return nil }
+    return n
+  }
+}
+struct Food: Codable, Hashable, Identifiable {
+  var name: String
+  var unit: String
+  var id: String { name.key + "|" + unit }
+  static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+  func hash(into h: inout Hasher) { h.combine(id) }
+}
+struct Quote: Codable, Identifiable {
+  var store: String
+  var cents: Int
+  var source: String
+  var pack: Double? = nil
+  var date = Date()
+  var name: String
+  var unit: String
+  var food: Food { Food(name: name, unit: unit) }
+  var id: String { food.id + store + String(date.timeIntervalSince1970) }
+}
+struct Meal: Codable, Equatable {
+  var dish: String
+  var people: Int
+  var ingredients: Basket? = nil
+}
+typealias Basket = [Food: Double]
+func ingredient(_ name: String, _ amount: Double, _ unit: String = "kg") -> (Food, Double) {
+  (Food(name: name, unit: unit), amount)
+}
+let recipes: [String: Basket] = [
+  "Arroz con pollo": [
+    ingredient("Arroz", 0.08), ingredient("Pollo", 0.15), ingredient("Tomate", 0.1),
+  ],
+  "Tortilla de patata": [
+    ingredient("Huevos", 2, "ud"), ingredient("Patata", 0.2), ingredient("Cebolla", 0.05),
+  ],
+  "Crema de calabacín": [
+    ingredient("Calabacín", 0.25), ingredient("Patata", 0.08), ingredient("Leche", 0.1, "l"),
+  ],
+  "Lentejas con verduras": [
+    ingredient("Lentejas", 0.09), ingredient("Zanahoria", 0.08), ingredient("Cebolla", 0.04),
+  ],
+  "Pasta con tomate": [
+    ingredient("Pasta", 0.1), ingredient("Tomate", 0.15), ingredient("Queso", 0.03),
+  ],
+  "Merluza al horno": [ingredient("Merluza", 0.18), ingredient("Patata", 0.15)],
+  "Revuelto de espinacas": [ingredient("Huevos", 2, "ud"), ingredient("Espinacas", 0.12)],
+  "Ensalada de pollo": [
+    ingredient("Pollo", 0.12), ingredient("Tomate", 0.15), ingredient("Espinacas", 0.08),
+  ],
+  "Tostada de queso": [
+    ingredient("Pan", 0.08), ingredient("Queso", 0.05), ingredient("Tomate", 0.06),
+  ],
+].mapValues { Dictionary(uniqueKeysWithValues: $0) }
+
+struct Week: Codable, Equatable {
+  var extras = Basket()
+  var meals = [Int: Meal]()
+  var done = Set<Food>()
+  var pantry = Set<Food>()
+  var basket: Basket {
+    var result = extras
+    for meal in meals.values {
+      for (food, n) in meal.ingredients ?? recipes[meal.dish] ?? [:] {
+        result[food, default: 0] += n * Double(meal.people)
+      }
+    }
+    return result
+  }
+  mutating func plan(_ slot: Int, _ meal: Meal?) {
+    let old = basket
+    meals[slot] = meal
+    for (f, n) in basket where n > (old[f] ?? 0) + 0.000001 {
+      done.remove(f)
+      pantry.remove(f)
+    }
+  }
+}
+struct Book: Codable {
+  var synced: [String: SharedWeek]?
+  var weeks = [String: Week]()
+  var history = [Quote]()
+  var custom: [String: Basket]?
+  var codes: [String: Food]?
+  var expiry: [Food: Date]?
+  var travel: Int?
+  var dishes: [String: Basket] { recipes.merging(custom ?? [:]) { a, _ in a } }
+  func prices(_ food: Food) -> [Quote] {
+    let rows = history.filter { $0.food == food && $0.cents > 0 }.sorted { $0.date > $1.date }
+    var seen = Set<String>()
+    return rows.filter { seen.insert($0.store).inserted }.sorted {
+      ($0.cents, $0.store) < ($1.cents, $1.store)
+    }
+  }
+}
+extension Quote {
+  func quantity(_ n: Double) -> Double {
+    guard let size = pack ?? (unit == "ud" ? 1 : nil), size > 0 else { return n }
+    return ceil(n / size - 1e-10) * size
+  }
+  func cost(_ n: Double) -> Int { Int((Double(cents) * quantity(n)).rounded()) }
+}
+
+struct Bill {
+  var items = [Food: Quote]()
+  var total = 0
+  var extra = 0
+  var missing = 0
+  var trips = 0
+  var fallback = Set<Food>()
+  init(_ week: Week, _ book: Book, _ store: String) {
+    let travel = book.travel ?? 0
+    var candidates = [(Food, Double, [Quote])]()
+    for (f, n) in week.basket where !week.pantry.contains(f) {
+      let prices = book.prices(f).sorted { ($0.cost(n), $0.store) < ($1.cost(n), $1.store) }
+      guard !prices.isEmpty else {
+        missing += 1
+        continue
+      }
+      candidates.append((f, n, prices))
+    }
+    let stores = Array(Set(candidates.flatMap { $0.2.map(\.store) })).sorted()
+    var minimum = Int.max
+    for mask in 0..<(store.isEmpty ? (1 << stores.count) : 1) {
+      let allowed = Set(stores.indices.filter { mask & (1 << $0) != 0 }.map { stores[$0] })
+      var picks = [Food: Quote]()
+      var sum = 0
+      var delta = 0
+      var estimated = Set<Food>()
+      for (f, n, prices) in candidates {
+        if let q = prices.first(where: {
+          store.isEmpty ? allowed.contains($0.store) : $0.store == store
+        }) {
+          picks[f] = q
+          sum += q.cost(n)
+          delta += q.cost(n) - prices[0].cost(n)
+        } else if !store.isEmpty, let last = prices.max(by: { $0.date < $1.date }) {
+          picks[f] = last
+          estimated.insert(f)
+          sum += last.cost(n)
+        }
+      }
+      let fee = max(0, Set(picks.values.map(\.store)).count - 1) * travel
+      if picks.count == candidates.count && sum + fee < minimum {
+        minimum = sum + fee
+        items = picks
+        total = minimum
+        extra = delta
+        trips = fee
+        fallback = estimated
+      }
+    }
+  }
+}
+
+extension Book {
+  mutating func record(_ quote: Quote) -> Bool {
+    guard quote.cents > 0, shops.contains(quote.store) else { return false }
+    let old = prices(quote.food).first { $0.store == quote.store }
+    guard old?.date != quote.date else { return false }
+    history.append(quote)
+    return old.map { $0.date < quote.date && quote.cents < $0.cents } ?? false
+  }
+
+  func suggest(_ current: Week, people: Int, budget: Int, avoid: String, prefer: String) -> Week? {
+    let excluded = avoid.key.split(separator: ",").map { String($0).clean }.filter { !$0.isEmpty }
+    let favorites = prefer.key.split(separator: ",").map { String($0).clean }.filter { !$0.isEmpty }
+    var choices = [(Meal, Int, Bool)]()
+    for (title, basket) in dishes {
+      let names = title.key + " " + basket.keys.map { $0.name.key }.joined(separator: " ")
+      if excluded.contains(where: { names.contains($0) }) { continue }
+      let meal = Meal(dish: title, people: people, ingredients: basket)
+      var w = Week()
+      w.plan(0, meal)
+      let bill = Bill(w, self, "")
+      if bill.missing == 0 {
+        choices.append((meal, bill.total, favorites.contains(where: { names.contains($0) })))
+      }
+    }
+    guard let cheapest = choices.map({ $0.1 }).min() else { return nil }
+    var result = current
+    result.meals = [:]
+    var remaining = budget - Bill(result, self, "").total
+    for slot in 0..<14 {
+      let sorted = choices.sorted { a, b in
+        func score(_ x: (Meal, Int, Bool)) -> Int {
+          result.meals.values.filter { $0.dish == x.0.dish }.count * 4 + (x.2 ? 0 : 2)
+            + (result.meals[slot - 1]?.dish == x.0.dish ? 10 : 0)
+        }
+        return (score(a), a.1, a.0.dish) < (score(b), b.1, b.0.dish)
+      }
+      let pick =
+        sorted.first { $0.1 + (13 - slot) * cheapest <= remaining } ?? sorted.min { $0.1 < $1.1 }!
+      result.plan(slot, pick.0)
+      remaining -= pick.1
+    }
+    let bill = Bill(result, self, "")
+    return bill.missing == 0 && bill.total <= budget ? result : nil
+  }
+}
+struct SharedWeek: Codable, Equatable {
+  var week: Week
+  var revision: Int
+}

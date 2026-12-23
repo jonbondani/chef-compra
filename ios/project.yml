@@ -1,0 +1,21 @@
+name: ChefCompra
+options:
+  developmentLanguage: es
+targets:
+  ChefCompra:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [App]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: es.jonbondani.ChefCompra
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Chef Compra
+        UILaunchScreen: {}
+        NSCameraUsageDescription: Fotografiar tickets y etiquetas para leer precios.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

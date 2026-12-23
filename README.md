@@ -1,5 +1,7 @@
 # chef-compra
 
+[Aplicación para iPhone y guía de instalación](ios/README.md)
+
 Agente que planifica el menú diario de tu casa y prepara la cesta de la compra con precios reales de los supermercados de España. Funciona sobre un servidor MCP propio, `supermercados-mcp`, que consulta los catálogos de **Mercadona, Carrefour, Dia, Lidl y Aldi**.
 
 - Pregunta para quién es el menú, qué os gusta, qué queréis evitar, alergias, dieta y costumbres.

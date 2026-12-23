@@ -1,0 +1,26 @@
+name: Catálogo de Chef Compra
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+permissions:
+  contents: write
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install supermercapy==0.1.0
+      - run: PYTHONPATH=src python -m supermercados_mcp.ios > "$RUNNER_TEMP/prices.json"
+      - name: Publicar solo precios públicos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/contents/prices.json?ref=catalog" --jq .sha)
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/prices.json" -f branch=catalog -f sha="$sha" -f message="Actualizar precios diarios" -f content="$(base64 -w0 "$RUNNER_TEMP/prices.json")" --silent
