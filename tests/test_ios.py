@@ -78,3 +78,13 @@ class Prices(unittest.TestCase):
         self.assertEqual(result["prices"][0]["cents"],200)
         self.assertEqual(result["status"]["Carrefour"],"national")
         self.assertEqual(live("Pan rallado","kg","28001")["prices"][0]["cents"],100)
+
+    @patch("supermercados_mcp.ios.tiendas.buscar")
+    def test_solo_reintenta_fallos_de_red(self, search):
+        from supermercados_mcp.ios import search as live
+        search.side_effect = [
+            {"lidl":{"error":"TransportError"}, "carrefour":{"error":"BlockedError"}},
+            {"lidl":{"productos":[{"nombre":"Pan brioche","precio":1.49,"formato":"450 g"}]}}]
+        result = live("Pan","kg","28001")
+        self.assertEqual(search.call_args.args[1], ["lidl"])
+        self.assertEqual(result["status"],{"Lidl":"ok","Carrefour":"blocked"})

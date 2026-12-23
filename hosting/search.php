@@ -17,7 +17,7 @@ if (!is_string($name) || !preg_match("~^[\\p{L}\\p{N}][\\p{L}\\p{N} .,'’%&()+/
     || !in_array($unit, ['kg','l','ud'], true)) failSearch(400);
 $lidlPlus = ($input['lidlPlus'] ?? false) === true;
 $body = json_encode(compact('name','unit','cp','lidlPlus'));
-$key = hash('sha256', 'v4:'.$body);
+$key = hash('sha256', 'v5:'.$body);
 function respond(array $data,string $dir,string $name,string $unit): never {
     // Solo usar referencias recientes. Nunca cambiar la fecha ni atribuirles el CP del cliente.
     $catalog = $dir.'/prices.json';
@@ -61,6 +61,6 @@ fclose($pipes[0]);
 $data = json_decode(stream_get_contents($pipes[1]),true);
 fclose($pipes[1]);
 if (proc_close($process)!==0 || !isset($data['prices'],$data['status'])) failSearch(502);
-$until = time() + ($data['prices'] ? 1800 : 90);
+$until = time() + ($data['prices'] && !in_array('error',$data['status'],true) ? 1800 : 90);
 file_put_contents($cache,json_encode(compact('key','until','data')));
 respond($data,$dir,$name,$unit);

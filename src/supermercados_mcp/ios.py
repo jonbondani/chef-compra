@@ -22,7 +22,11 @@ def search(name, unit, cp, lidl_plus=False):
     name = name.strip()
     if not words(name) or len(name) > 80 or unit not in ('kg', 'l', 'ud'):
         raise ValueError
+    started = time.monotonic()
     data = tiendas.buscar(name, list(tiendas.POR_DEFECTO), cp, 50, generales=("carrefour",))
+    transient = [key for key, page in data.items() if page.get("error") == "TransportError"]
+    if transient and time.monotonic() - started < 9:
+        data.update(tiendas.buscar(name, transient, cp, 50, generales=("carrefour",)))
     result = []
     status = {}
     for store, page in data.items():
