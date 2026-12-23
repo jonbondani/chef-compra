@@ -1,4 +1,5 @@
 """Generación periódica del catálogo público de iOS."""
+from decimal import Decimal, ROUND_HALF_UP
 import time
 import sys
 from pathlib import Path
@@ -21,14 +22,15 @@ def search(name, unit, cp):
     name = name.strip()
     if not words(name) or len(name) > 80 or unit not in ('kg', 'l', 'ud'):
         raise ValueError
-    data = tiendas.buscar(name, list(tiendas.POR_DEFECTO), cp, 10)
+    data = tiendas.buscar(name, list(tiendas.POR_DEFECTO), cp, 50)
     result = []
     status = {}
     for store, page in data.items():
         status[store.capitalize()] = "error" if "error" in page else "empty"
+        if page.get("error") == "ChallengedError":
+            status[store.capitalize()] = "blocked"
         candidates = []
         for p in page.get('productos', []):
-            price = re.fullmatch(r'(\d+[.,]\d+)\s*€/' + unit, p.get('precio_por_unidad', ''))
             title = p.get('nombre', '')
             exclude = {'frito','frita','cocidas','curry','desecado','picos','untar','tarrina','picada','salsa','zumo','polvo','concentrado','triturado','relleno'}
             if exclude.intersection(words(title)) - set(words(name)):
@@ -37,10 +39,14 @@ def search(name, unit, cp):
             tokens = words(title)
             if query == ["avena"] and tokens[:3] == ["copos", "de", "avena"]:
                 tokens = tokens[2:]
-            if price and p.get('disponible') is not False and tokens[:len(query)] == query:
-                cents = round(float(price[1].replace(',', '.')) * 100)
-                if cents > 0:
-                    candidates.append((cents, title, size(title, unit) or 0, str(p.get("ean") or "")))
+            if tokens[:len(query)] != query or p.get("disponible") is False or p.get("solo_socios"):
+                continue
+            if (query == ["arroz"] and tokens[1:3] == ["con", "leche"]
+                    or query == ["leche"] and tokens[1:2] == ["de"]):
+                continue
+            cents, pack = comparable(p, unit)
+            if cents:
+                candidates.append((cents, title, pack or 0, str(p.get("ean") or "")))
         if candidates:
             status[store.capitalize()] = "fallback" if page.get("aviso") else "ok"
             cents, title, pack, ean = min(candidates)
@@ -51,14 +57,34 @@ def search(name, unit, cp):
                 result[-1]["pack"] = pack
     return {"prices": result, "status": status}
 
+def comparable(product, unit):
+    """Use an explicit unit price or an unambiguous price and pack of the same dimension."""
+    reference = product.get("precio_por_unidad") or ""
+    price = re.fullmatch(r'(\d+(?:[.,]\d+)?)\s*€/' + unit, reference.strip())
+    label = (product.get("formato") or "").strip().lower()
+    pack = size(product.get("nombre", ""), unit)
+    if re.fullmatch(r'(?:pack de )?(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|cl|ud|unidades)(?: unidad)?', label):
+        pack = size(label, unit) or pack
+    if price:
+        amount = Decimal(price[1].replace(",", "."))
+    elif not reference and pack and product.get("precio"):
+        amount = Decimal(str(product["precio"])) / Decimal(str(pack))
+    else:
+        return None, None
+    cents = int((amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    return (cents if 0 < cents <= 10_000_000 else None), pack
+
+
 def size(title, unit):
-    if 'aprox' in title.lower() or '+' in title:
+    if "aprox" in title.lower() or "+" in title or re.search(r"\d\s*[-/]\s*\d", title):
         return None
-    match = re.search(r'(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|ud|unidades)\b', title.lower())
+    if len(re.findall(r"\d\s*(?:kg|g|l|ml|cl|ud|unidades)\b", title.lower())) > 1:
+        return None
+    match = re.search(r'(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|cl|ud|unidades)\b', title.lower())
     if not match:
         return None
     amount, kind = match.groups()
-    scale = {'kg': {'g': .001, 'kg': 1}, 'l': {'l': 1, 'ml': .001},
+    scale = {'kg': {'g': .001, 'kg': 1}, 'l': {'l': 1, 'ml': .001, 'cl': .01},
              'ud': {'ud': 1, 'unidades': 1}}[unit].get(kind)
     if scale:
         multiplier = re.search(r'(\d+)\s*[x×]\s*$', title[:match.start()].lower())
@@ -78,10 +104,15 @@ if __name__ == '__main__':
         print(json.dumps(result))
         sys.exit(0)
     seed = json.loads(Path('ios/App/Prices.json').read_text())
-    products = {(q['name'], q['unit']) for q in seed} | {('Merluza', 'kg')}
+    products = {(q['name'], q['unit']) for q in seed} | {
+        ('Merluza', 'kg'), ('Avena', 'kg'), ('Mantequilla', 'kg'),
+        ('Café molido', 'kg'), ('Aceite de oliva', 'l'), ('Yogur natural', 'kg'),
+        ('Harina', 'kg'), ('Azúcar', 'kg'), ('Garbanzos', 'kg'), ('Atún', 'kg'),
+    }
     rows = []
     for name, unit in sorted(products):
-        for row in quotes(name, unit):
+        for row in quotes(name, unit, "28001"):
+            row["source"] += " · Catálogo de referencia"
             rows.append(dict(row, name=name, unit=unit, date=time.time()-978307200))
     if not rows:
         raise SystemExit('Sin precios nuevos')

@@ -164,6 +164,7 @@ def resumen(producto: Any, tienda: str | None = None) -> dict[str, Any]:
             if referencia is not None
             else (precio.unit_price_text if precio is not None else None)
         ),
+        **({"solo_socios": True} if getattr(precio, "is_member_price", False) is True else {}),
         "en_oferta": bool(precio.is_discounted) if precio is not None else False,
         "promociones": [p.description for p in producto.promotions if p.description],
         "disponible": producto.availability.available if producto.availability else None,

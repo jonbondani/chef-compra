@@ -32,7 +32,7 @@ class Prices(unittest.TestCase):
             {"nombre": "Copos de avena 500 g", "precio_por_unidad": "1.64 €/kg"},
         ]}
         result = live("Avena", "kg", "28001")
-        search.assert_called_once_with("Avena", stores, "28001", 10)
+        search.assert_called_once_with("Avena", stores, "28001", 50)
         self.assertEqual(len(result["status"]), 5)
         self.assertEqual(result["status"]["Carrefour"], "error")
         self.assertEqual(result["status"]["Dia"], "ok")
@@ -43,3 +43,24 @@ class Prices(unittest.TestCase):
     def test_multi_pack(self):
         from supermercados_mcp.ios import size
         self.assertEqual(size("Café molido 2 x 250 g", "kg"), .5)
+
+    def test_precios_por_formato(self):
+        from supermercados_mcp.ios import comparable
+        self.assertEqual(comparable({"precio":1.75,"formato":"250 g"}, "kg"), (700,.25))
+        self.assertEqual(comparable({"precio":2.79,"formato":"2x80 g"}, "kg"), (1744,.16))
+        self.assertEqual(comparable({"precio":.89,"formato":"1 l unidad"}, "l"), (89,1))
+        for label in ["450 / 470 g","Aprox. 600 g","500-600 g","1 l","500 g + 50 g","1.034"]:
+            self.assertIsNone(comparable({"precio":1,"formato":label}, "kg")[0])
+
+    @patch("supermercados_mcp.ios.tiendas.buscar")
+    def test_cinco(self, search):
+        from supermercados_mcp.ios import search as live
+        search.return_value={
+            "carrefour":{"error":"ChallengedError"},
+            "aldi":{"productos":[{"nombre":"Galletas de avena"}]*13+[
+                {"nombre":"Copos de avena integral","formato":"500 g unidad","precio":.73}]},
+            "lidl":{"productos":[{"nombre":"Avena","solo_socios":True,"precio":.35,"formato":"500 g"}]}
+        }
+        result=live("Avena","kg","28001")
+        self.assertEqual(result["status"],{"Carrefour":"blocked","Aldi":"ok","Lidl":"empty"})
+        self.assertEqual(result["prices"][0]["cents"],146)
