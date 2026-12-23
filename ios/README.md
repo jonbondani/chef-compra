@@ -12,7 +12,7 @@ Abre ChefCompra.xcodeproj en Xcode, selecciona el destino ChefCompra y un iPhone
 
 ## Catálogo y familia
 
-El iPhone descarga el catálogo de https://reclamatucomunidad.com/chef/prices.php y, si falla, consulta el mismo JSON de la rama catalog. No hay que arrancar un servidor en el Mac. GitHub Actions actualiza los alimentos de Prices.json y la merluza a las 05:17 UTC. El servidor mantiene una caché de una hora. Los productos nuevos que no figuren en el catálogo requieren un primer precio manual o por foto. Las referencias varían por zona, variedad y disponibilidad.
+El iPhone descarga el catálogo de https://reclamatucomunidad.com/chef/prices.php y, si falla, consulta el mismo JSON de la rama catalog. No hay que arrancar un servidor en el Mac. GitHub Actions actualiza los alimentos de Prices.json y la merluza a las 05:17 UTC. El servidor mantiene una caché de una hora. Si falta el producto o la unidad, la app consulta automáticamente Mercadona, Carrefour, Dia, Lidl y Aldi a través de /chef/search.php. En Precios → Zona de búsqueda se cambia el código postal (inicialmente 28001). La app envía nombre, unidad y zona al servicio. La ficha distingue los precios nuevos, las búsquedas sin coincidencias y los fallos de conexión. Se conserva el historial. El servidor reutiliza resultados durante 30 minutos y búsquedas vacías durante 90 segundos. Las referencias varían por zona, variedad y disponibilidad.
 
 El último precio por comercio se conserva cuando una consulta falla o no devuelve novedades. Si el comercio elegido nunca ha tenido precio, se muestra la última referencia de otra tienda como estimación. No se incluye esa sustitución en el sobrecoste comparable. Los avisos de bajada aparecen al recibir un precio inferior. En la ficha se puede programar una notificación local de caducidad.
 
@@ -23,6 +23,8 @@ Crea un grupo, comparte el código de forma privada e introdúcelo en el otro iP
 En Menú se pueden crear recetas por ración y generar una semana según presupuesto, personas, alimentos preferidos y exclusiones. La planificación utiliza reglas locales, prioriza variedad y revisa el coste final. Puede no encontrar todos los menús posibles. Las exclusiones buscan texto y no verifican alérgenos.
 
 ## Alojamiento
+
+Para la búsqueda instala Python 3.11 o posterior con un entorno virtual env en la carpeta del servicio, instala supermercapy==0.1.0 y copia el paquete src/supermercados_mcp junto a search.php. El alojamiento debe permitir proc_open y /usr/bin/timeout.
 
 Los archivos PHP de hosting se alojan fuera de la raíz pública. Solo se exponen los puntos de entrada de hosting/public bajo /chef/. Adapta su ruta relativa a la instalación. Crea un directorio privado chef-private junto al del servicio. En producción, database.php en ese directorio devuelve una conexión PDO de MySQL y schema.sql crea la tabla de semanas. Configura límites de peticiones en el alojamiento y copias de seguridad. Nunca subas credenciales al repositorio.
 

@@ -6,6 +6,7 @@ struct Catalog: View {
   @Environment(Home.self) var h
   @State var scan = false
   @State var search = ""
+  @State var cp = ""
   var body: some View {
     List {
       Button("Ticket, foto o precio manual", systemImage: "camera.fill") { scan = true }
@@ -13,6 +14,20 @@ struct Catalog: View {
         for f in Set(h.book.history.map(\.food)).union(h.week.basket.keys) { h.lookup(f) }
       }
       small(h.catalogStatus)
+      DisclosureGroup("Zona de búsqueda · " + h.postalCode) {
+        TextField("Código postal", text: $cp).keyboardType(.numberPad).onAppear {
+          cp = h.postalCode
+        }
+        Button("Guardar y actualizar lista") {
+          h.postalCode = cp
+          for f in h.week.basket.keys { h.lookup(f) }
+        }.disabled(
+          cp.range(of: #"^(0[1-9]|[1-4][0-9]|5[0-2])[0-9]{3}$"#, options: .regularExpression) == nil
+        )
+        small(
+          "Para productos fuera del catálogo se envían nombre, unidad y código postal al servicio de búsqueda. El historial conserva las zonas anteriores."
+        )
+      }
       ForEach((h.book.expiry ?? [:]).keys.sorted { $0.name < $1.name }) { f in
         if let date = h.book.expiry?[f] { Text(f.name + " · caduca " + label(date)) }
       }
@@ -48,9 +63,20 @@ struct History: View {
     List {
       Expiration(food: food)
       Button("Registrar precio", systemImage: "camera") { scan = true }
-      Button("Actualizar desde catálogo", systemImage: "arrow.clockwise") {
+      Button("Actualizar precios", systemImage: "arrow.clockwise") {
         h.lookup(food, manual: true)
       }.disabled(h.busy.contains(food))
+      if h.searching.contains(food) {
+        ProgressView("Buscando en cinco supermercados…")
+      } else if h.failed.contains(food) {
+        small("No se pudo completar la búsqueda. Conservamos los precios anteriores.")
+      } else if let report = h.reports[food] {
+        Section("Última búsqueda") {
+          ForEach(shops, id: \.self) { shop in
+            LabeledContent(shop, value: SearchResult.description(report[shop]))
+          }
+        }
+      }
       Section {
         ForEach(prices) { p in
           VStack(alignment: .leading, spacing: 4) {

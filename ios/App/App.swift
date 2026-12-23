@@ -95,6 +95,36 @@ func label(_ date: Date) -> String {
     defer { fetching = nil }
     return try await task.value
   }
+  var reports = [Food: [String: String]]()
+  var searching = Set<Food>()
+  var failed = Set<Food>()
+  var postalCode = UserDefaults.standard.string(forKey: "searchCP") ?? "28001" {
+    didSet { UserDefaults.standard.set(postalCode, forKey: "searchCP") }
+  }
+
+  func livePrices(_ f: Food) async throws -> [Quote] {
+    searching.insert(f)
+    defer { searching.remove(f) }
+    var request = URLRequest(url: URL(string: endpoint + "/search.php")!, timeoutInterval: 26)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let cp = postalCode
+    request.httpBody = try JSONEncoder().encode(["name": f.name, "unit": f.unit, "cp": cp])
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+      throw URLError(.badServerResponse)
+    }
+    let result = try JSONDecoder().decode(SearchResult.self, from: data)
+    reports[f] = result.status
+    return result.prices.filter {
+      $0.food == f && shops.contains($0.store) && (1...10_000_000).contains($0.cents)
+    }.map { row in
+      var quote = row
+      quote.source += result.status[row.store] == "fallback" ? " · Otra zona" : " · CP " + cp
+      return quote
+    }
+  }
+
   func lookup(_ f: Food, manual: Bool = false) {
 
     guard busy.insert(f).inserted else { return }
@@ -102,9 +132,12 @@ func label(_ date: Date) -> String {
       defer { busy.remove(f) }
       do {
 
-        let matches = try await catalog().filter {
+        reports[f] = nil
+        failed.remove(f)
+        var matches = ((try? await catalog()) ?? []).filter {
           $0.food == f && (1...10_000_000).contains($0.cents)
         }
+        if matches.isEmpty { matches = try await livePrices(f) }
         if matches.isEmpty { stale.insert(f) } else { stale.remove(f) }
         if matches.isEmpty && manual {
           message = "Sin novedades. Conservamos el último precio conocido."
@@ -116,6 +149,7 @@ func label(_ date: Date) -> String {
           save(m)
         }
       } catch {
+        failed.insert(f)
         stale.insert(f)
         if manual { message = "Catálogo no disponible. Conservamos el historial." }
       }
@@ -257,6 +291,17 @@ struct Shopping: View {
                     small("Comprar " + qty(q.quantity(n)) + " " + f.unit)
                   }
                   Text(f.name).bold().strikethrough(done)
+                  if h.searching.contains(f) {
+                    small("Buscando en 5 supermercados…")
+                  } else if h.failed.contains(f) {
+                    small("Consulta fallida · toca para reintentar")
+                  } else if let result = h.reports[f] {
+                    let count = result.values.filter { $0 == "ok" || $0 == "fallback" }.count
+                    small(
+                      count == 0
+                        ? "Sin precios nuevos en esta unidad"
+                        : "Con precio · " + String(count) + " de 5")
+                  }
                   small("\(qty(n)) \(f.unit) · " + (pantry ? "En casa" : q?.store ?? "Sin precio"))
                 }
                 Spacer()

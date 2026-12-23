@@ -218,3 +218,16 @@ struct SharedWeek: Codable, Equatable {
   var week: Week
   var revision: Int
 }
+
+struct SearchResult: Decodable {
+  let prices: [Quote]
+  let status: [String: String]
+  static func description(_ code: String?) -> String {
+    switch code {
+    case "ok": return "Precio encontrado"
+    case "fallback": return "Precio de otra zona"
+    case "empty": return "Sin coincidencia comparable"
+    default: return "No disponible"
+    }
+  }
+}
