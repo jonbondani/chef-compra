@@ -13,10 +13,10 @@ class Prices(unittest.TestCase):
                 {"nombre": "Tomate", "precio_por_unidad": "0.90 €/l"},
                 {"nombre": "Tomate pera", "precio_por_unidad": "1.20 €/kg"},
                 {"nombre": "Tomate rosa", "precio_por_unidad": "1.10 €/kg", "disponible": False},
-                {"nombre": "Tomate rama", "precio_por_unidad": "1.15 €/kg"},
+                {"nombre": "Tomate rama", "ean":"12345678", "precio_por_unidad": "1.15 €/kg"},
             ]},
             "aldi": {"error": "Sin conexión"},
         }
         self.assertEqual(quotes("tomate", "kg"), [
-            {"store": "Dia", "cents": 115, "source": "Tomate rama"}
+            {"store": "Dia", "cents": 115, "source": "Tomate rama", "ean":"12345678"}
         ])

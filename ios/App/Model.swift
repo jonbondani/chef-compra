@@ -27,6 +27,7 @@ struct Quote: Codable, Identifiable {
   var cents: Int
   var source: String
   var pack: Double? = nil
+  var ean: String? = nil
   var date = Date()
   var name: String
   var unit: String

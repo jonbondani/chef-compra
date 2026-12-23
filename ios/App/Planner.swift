@@ -6,6 +6,7 @@ struct AddFood: View {
   @Environment(\.dismiss) var dismiss
   @State var name = ""
   @State var unit = "kg"
+  @State var reference = ""
   @State var scanning = false
   @State var code = ""
   @State var count = "1"
@@ -17,10 +18,20 @@ struct AddFood: View {
           if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
             Button("Escanear", systemImage: "barcode.viewfinder") { scanning = true }
           }
-        }.onChange(of: code) {
+        }.task(id: code) {
+          reference = ""
           if let match = h.book.codes?[code] {
             name = match.name
             unit = match.unit
+          } else if [8, 12, 13, 14].contains(code.count) {
+            let rows = (try? await h.catalog()) ?? h.book.history
+            guard !Task.isCancelled, let match = rows.first(where: { $0.ean == code }) else {
+              return
+            }
+            reference = match.source
+            name = match.name
+            unit = match.unit
+            if let pack = match.pack { count = qty(pack) }
           }
         }.sheet(isPresented: $scanning) {
           ScanCode { value in
@@ -28,7 +39,9 @@ struct AddFood: View {
             scanning = false
           }
         }
-        if !code.isEmpty && h.book.codes?[code] == nil {
+        if !reference.isEmpty {
+          small(reference)
+        } else if !code.isEmpty && h.book.codes?[code] == nil {
           small("Primera lectura. Indica el producto para asociarlo a este código.")
         }
         TextField("Producto", text: $name)

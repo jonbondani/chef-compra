@@ -5,8 +5,6 @@ import json
 import re
 import unicodedata
 
-
-
 from . import tiendas
 
 
@@ -30,15 +28,15 @@ def quotes(name, unit, cp=None):
             if price and p.get('disponible') is not False and words(title)[:len(words(name))] == words(name):
                 cents = round(float(price[1].replace(',', '.')) * 100)
                 if cents > 0:
-                    candidates.append((cents, title, size(title,unit) or 0))
+                    candidates.append((cents, title, size(title, unit) or 0, str(p.get("ean") or "")))
         if candidates:
-            cents, title, pack = min(candidates)
+            cents, title, pack, ean = min(candidates)
             result.append(dict(store=store.capitalize(), cents=cents, source=title))
+            if ean.isdigit() and len(ean) in (8, 12, 13, 14):
+                result[-1]["ean"] = ean
             if pack:
                 result[-1]["pack"] = pack
     return result
-
-
 
 def size(title, unit):
     if 'aprox' in title.lower() or '+' in title:
