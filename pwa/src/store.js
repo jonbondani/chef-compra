@@ -276,6 +276,7 @@ export async function sync(kind) {
               : { profile: remote.profile }),
             versions: { ...data.versions, [token]: remote },
           });
+        localStorage.setItem("chef.sync." + kind, String(Date.now()));
         ui.status[kind] = "Al día";
         return;
       }
@@ -292,6 +293,7 @@ export async function sync(kind) {
     const next = { [kind]: before, revision: (remote?.revision || 0) + 1 };
     await api.put(next);
     save({ versions: { ...data.versions, [token]: next } });
+    localStorage.setItem("chef.sync." + kind, String(Date.now()));
     ui.status[kind] = "Al día";
   } catch {
     ui.status[kind] = "Pendiente de sincronizar";

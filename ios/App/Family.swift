@@ -35,6 +35,7 @@ extension Home {
           if prior != remote { remember(remote, token) }
           forceUpload = false
           syncStatus = "Al día"
+          UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastWeekSync")
           return
         }
         if prior?.revision != rev && !forceUpload {
@@ -60,6 +61,7 @@ extension Home {
       saved[token] = next
       book.synced = saved
       syncStatus = "Al día"
+      UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastWeekSync")
     } catch { syncStatus = "Sin conexión familiar · cambios en el iPhone" }
   }
   func remember(_ shared: SharedWeek, _ token: String) {
@@ -172,6 +174,7 @@ extension Home {
             acceptProfile(remote, token: token, apply: true)
           }
           profileState = "Al día"
+          UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastProfileSync")
           return
         }
         if prior?.revision != rev {
@@ -194,6 +197,7 @@ extension Home {
       }
       acceptProfile(next, token: token, apply: false)
       profileState = "Al día"
+      UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastProfileSync")
     } catch { profileState = "Pendiente de sincronizar" }
   }
 }

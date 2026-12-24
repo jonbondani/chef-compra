@@ -47,3 +47,36 @@ test("intercambio cifrado de semana", async () => {
   const data = { week: blank(), revision: 1 };
   assert.deepEqual(await api.open(await api.seal(data)), data);
 });
+import { archive, purchasePatch, analytics } from "../src/model.js";
+test("historial conserva estimación, separa pago y no inventa importes antiguos", () => {
+  const f = { name: "Pan", unit: "kg" },
+    w = blank();
+  Object.assign(w, purchasePatch(w, f, 0.3, { cents: 300, pack: 0.5 }));
+  const books = { "2026-12-21": w };
+  assert.equal(archive(books)[0].estimate, 150);
+  w.purchases[0].paid = 123;
+  assert.equal(archive(books)[0].paid, 123);
+  assert.equal(archive(books)[0].estimate, 0);
+  delete w.purchases;
+  assert.equal(archive(books)[0].missing, 1);
+});
+test("tendencia solo para misma referencia y hasta 30 días", () => {
+  const a = {
+    name: "Pan",
+    unit: "kg",
+    store: "Dia",
+    cents: 150,
+    date: now(),
+    source: "Integral",
+  };
+  const list = [
+    a,
+    { ...a, cents: 100, date: a.date - 86400 },
+    { ...a, cents: 10, date: a.date - 31 * 86400 },
+    { ...a, source: "Blanco", cents: 55, date: a.date - 2 * 86400 },
+    { ...a, store: "Lidl", cents: 199 },
+  ];
+  const [row] = analytics(list, indexPrices(list, false));
+  assert.equal(row.spread, 49);
+  assert.equal(row.changes[0].delta, 50);
+});

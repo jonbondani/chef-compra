@@ -71,6 +71,7 @@ let recipes: [String: Basket] = [
 ].mapValues { Dictionary(uniqueKeysWithValues: $0) }
 
 struct Week: Codable, Equatable {
+  var purchases: [Purchase]?
   var extras = Basket()
   var meals = [Int: Meal]()
   var done = Set<Food>()
@@ -256,4 +257,70 @@ struct PrivateProfile: Codable, Equatable {
 struct SharedProfile: Codable {
   let profile: PrivateProfile
   let revision: Int
+}
+
+struct Purchase: Codable, Equatable, Identifiable {
+  var food: Food
+  var amount: Double?
+  var date: Date?
+  var store: String?
+  var estimate: Int?
+  var paid: Int?
+  var id: String { food.id }
+}
+extension Week {
+  var lines: [Purchase] {
+    done.subtracting(pantry).map { f in purchases?.first { $0.food == f } ?? Purchase(food: f) }
+      .sorted { $0.food.name < $1.food.name }
+  }
+  mutating func mark(_ food: Food, amount: Double, quote: Quote?) {
+    var saved = (purchases ?? []).filter { $0.food != food }
+    if done.contains(food) {
+      done.remove(food)
+    } else {
+      done.insert(food)
+      saved.append(
+        Purchase(
+          food: food, amount: amount, date: Date(), store: quote?.store,
+          estimate: quote?.cost(amount)))
+    }
+    purchases = saved
+  }
+  mutating func confirm(_ item: Purchase) {
+    purchases = (purchases ?? []).filter { $0.food != item.food } + [item]
+  }
+}
+
+struct PriceTrend: Identifiable {
+  let quote: Quote
+  let before: Quote?
+  var id: String { quote.id }
+  var delta: Int? { before.map { quote.cents - $0.cents } }
+}
+struct Comparison: Identifiable {
+  let food: Food
+  let rows: [PriceTrend]
+  var id: String { food.id }
+  var spread: Int { (rows.last?.quote.cents ?? 0) - (rows.first?.quote.cents ?? 0) }
+}
+extension Book {
+  func comparisons() -> [Comparison] {
+    let grouped = Dictionary(grouping: history, by: { $0.food })
+    return grouped.compactMap { food, all -> Comparison? in
+      var subset = Book()
+      subset.history = all
+      subset.lidlPlus = lidlPlus
+      let current = subset.prices(food)
+      guard !current.isEmpty else { return nil }
+      let rows = current.map { q in
+        let first = all.filter {
+          $0.store == q.store && $0.source == q.source && $0.pack == q.pack
+            && ($0.lidlPlus ?? false) == (q.lidlPlus ?? false) && $0.date < q.date
+            && q.date.timeIntervalSince($0.date) <= 30 * 86400
+        }.min { $0.date < $1.date }
+        return PriceTrend(quote: q, before: first)
+      }
+      return Comparison(food: food, rows: rows)
+    }.sorted { $0.spread > $1.spread }
+  }
 }

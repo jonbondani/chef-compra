@@ -1,1 +1,6 @@
-export default { base: "./", build: { target: "safari16" } };
+import fs from "node:fs";
+export default {
+  base: "./",
+  define: { __RELEASE__: fs.readFileSync("public/version.json", "utf8") },
+  build: { target: "safari16" },
+};

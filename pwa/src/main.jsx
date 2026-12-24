@@ -1,3 +1,5 @@
+import { Dashboard, AboutLink } from "./Insights";
+import { purchasePatch } from "./model";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -232,7 +234,15 @@ function App() {
         indexPrices([...s.prices, ...s.profile.history], s.profile.lidlPlus),
       [s.prices, s.profile],
     );
-  const ctx = { s, w, prices, store, setStore },
+  function apply(worker) {
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      () => location.reload(),
+      { once: true },
+    );
+    worker.postMessage("update");
+  }
+  const ctx = { s, w, prices, store, setStore, upgrade, apply },
     Page = [Shopping, Menu, Prices, Settings][tab];
   return (
     <>
@@ -369,6 +379,7 @@ function Shopping(ctx) {
           Ticket
         </button>
       </div>
+      <Dashboard s={s} prices={prices} open={open} />
       {items.length === 0 ? (
         <>
           <div className="row section">
@@ -440,7 +451,11 @@ function Shopping(ctx) {
                             aria-label={"Cambiar estado de " + f.name}
                             onClick={() => {
                               const a = i === 2 ? "pantry" : "done";
-                              edit({ [a]: toggle(w[a], f) });
+                              edit(
+                                i === 2
+                                  ? { [a]: toggle(w[a], f) }
+                                  : purchasePatch(w, f, n, q),
+                              );
                             }}
                           >
                             {i === 2 ? <House /> : i === 1 ? <Check /> : null}
@@ -1424,6 +1439,7 @@ function LinkData({ s, kind }) {
   function link(code) {
     if (code && code === s[shared ? "privateCode" : "group"])
       return toast("Usa un código distinto para cada función");
+    localStorage.removeItem("chef.sync." + kind);
     save({ [field]: code });
     show({
       conflicts: { ...s.conflicts, [kind]: null },
@@ -1524,6 +1540,7 @@ function Settings({ s, w }) {
   }, [s.profile.cp, s.profile.travel, s.profile.lidlPlus]);
   return (
     <div className="settingsgrid">
+      <AboutLink open={open} />
       <section className="settings">
         <h2>Preferencias</h2>
         <Field label="Código postal" value={cp} inputMode="numeric" set={C} />

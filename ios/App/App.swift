@@ -19,11 +19,17 @@ func label(_ date: Date) -> String {
   var message = ""
   var damaged = false
   var family = UserDefaults.standard.string(forKey: "family") ?? "" {
-    didSet { UserDefaults.standard.set(family, forKey: "family") }
+    didSet {
+      if oldValue != family { UserDefaults.standard.removeObject(forKey: "lastWeekSync") }
+      UserDefaults.standard.set(family, forKey: "family")
+    }
   }
   var syncing = false
   var privateCode = UserDefaults.standard.string(forKey: "privateCode") ?? "" {
-    didSet { UserDefaults.standard.set(privateCode, forKey: "privateCode") }
+    didSet {
+      if oldValue != privateCode { UserDefaults.standard.removeObject(forKey: "lastProfileSync") }
+      UserDefaults.standard.set(privateCode, forKey: "privateCode")
+    }
   }
   var profileBusy = false
   var profileState = "Conectando…"
@@ -247,6 +253,18 @@ struct Shopping: View {
     let bill = Bill(w, h.book, h.store)
     List {
       Dates()
+      Section {
+        NavigationLink {
+          PurchaseArchive()
+        } label: {
+          Label("Historial de compras", systemImage: "clock.arrow.circlepath")
+        }
+        NavigationLink {
+          PriceInsights()
+        } label: {
+          Label("Análisis de precios", systemImage: "chart.bar")
+        }
+      }
       NavigationLink("Familia y desplazamientos") { Family() }
       if !w.basket.isEmpty {
         VStack(alignment: .leading, spacing: 9) {
@@ -303,10 +321,8 @@ struct Shopping: View {
             ) {
               if pantry {
                 h.week.pantry.remove(f)
-              } else if done {
-                h.week.done.remove(f)
               } else {
-                h.week.done.insert(f)
+                h.week.mark(f, amount: n, quote: q)
               }
             }.labelStyle(.iconOnly).font(.title2)
             Button {
@@ -364,7 +380,201 @@ struct Shopping: View {
           )
         }
       }
-    }.navigationTitle("Mi compra").sheet(isPresented: $add) { AddFood() }
+    }.navigationTitle("Mi compra").toolbar {
+      NavigationLink {
+        AboutChef()
+      } label: {
+        Label("Acerca de Chef Compra", systemImage: "info.circle")
+      }
+    }.sheet(isPresented: $add) { AddFood() }
       .sheet(item: $detail) { f in NavigationStack { History(food: f) } }
+  }
+}
+
+struct PurchaseArchive: View {
+  @Environment(Home.self) var h
+  var body: some View {
+    let weeks = h.book.weeks.filter { !$0.value.lines.isEmpty }.keys.sorted {
+      $0.compare($1, options: .numeric) == .orderedDescending
+    }
+    List {
+      if weeks.isEmpty {
+        ContentUnavailableView(
+          "Sin compras", systemImage: "basket",
+          description: Text("Marca productos en la cesta para verlos aquí."))
+      } else {
+        small(
+          "Abre un producto para confirmar el total de la línea del ticket. Los importes estimados no incluyen desplazamientos."
+        )
+      }
+      ForEach(weeks, id: \.self) { k in
+        let lines = h.book.weeks[k]?.lines ?? []
+        let paid = lines.reduce(0) { $0 + ($1.paid ?? 0) }
+        let estimate = lines.filter { $0.paid == nil }.reduce(0) { $0 + ($1.estimate ?? 0) }
+        Section("Semana del " + k.split(separator: "-").reversed().joined(separator: "/")) {
+          LabeledContent("Confirmado", value: money(paid)).bold()
+          LabeledContent("Estimado sin confirmar", value: money(estimate))
+          ForEach(lines) { item in
+            NavigationLink {
+              CorrectPurchase(week: k, item: item)
+            } label: {
+              VStack(alignment: .leading) {
+                Text(item.food.name)
+                small(
+                  (item.store ?? "Sin tienda") + " · "
+                    + (item.paid.map { money($0) + " pagado" } ?? item.estimate.map {
+                      money($0) + " estimado"
+                    } ?? "Sin importe"))
+              }
+            }
+          }
+        }
+      }
+    }.navigationTitle("Historial de compras").navigationBarTitleDisplayMode(.inline)
+  }
+}
+struct CorrectPurchase: View {
+  @Environment(Home.self) var h
+  @Environment(\.dismiss) var dismiss
+  let week: String
+  var item: Purchase
+  @State var paid: String
+  @State var store: String
+  init(week: String, item: Purchase) {
+    self.week = week
+    self.item = item
+    _paid = State(initialValue: item.paid.map { qty(Double($0) / 100) } ?? "")
+    _store = State(initialValue: item.store ?? "")
+  }
+  var body: some View {
+    let n = Double(paid.clean.replacingOccurrences(of: ",", with: ".")) ?? -1
+    Form {
+      if let d = item.date { Text(d.formatted(date: .abbreviated, time: .shortened)) }
+      if let amount = item.amount {
+        LabeledContent("Cantidad", value: qty(amount) + " " + item.food.unit)
+      }
+      if let estimate = item.estimate {
+        LabeledContent("Estimación inicial", value: money(estimate))
+      }
+      Picker("Comercio", selection: $store) {
+        Text("Sin tienda").tag("")
+        ForEach(shops, id: \.self) { Text($0) }
+      }
+      TextField("Total pagado (€)", text: $paid).keyboardType(.decimalPad)
+      Button("Guardar importe") {
+        var corrected = item
+        corrected.paid = paid.clean.isEmpty ? nil : Int((n * 100).rounded())
+        corrected.store = store.isEmpty ? nil : store
+        h.book.weeks[week]?.confirm(corrected)
+        dismiss()
+      }.disabled(!paid.clean.isEmpty && !(0...100000).contains(n))
+    }.navigationTitle(item.food.name)
+  }
+}
+
+struct PriceInsights: View {
+  @Environment(Home.self) var h
+  @State var search = ""
+  var body: some View {
+    let rows = h.book.comparisons().filter {
+      search.isEmpty || $0.food.name.key.contains(search.key)
+    }
+    List {
+      small(
+        "Último registro por comercio. Comprueba los formatos y variedades. Los cambios se calculan frente al primer precio de la misma referencia en los 30 días anteriores."
+      )
+      ForEach(rows) { item in
+        DisclosureGroup {
+          ForEach(item.rows) { trend in
+            let q = trend.quote
+            VStack(alignment: .leading) {
+              LabeledContent(q.store, value: money(q.cents) + "/" + q.unit)
+              ProgressView(value: Double(q.cents), total: Double(item.rows.last?.quote.cents ?? 1))
+              small(q.source + " · " + label(q.date))
+              if let delta = trend.delta, let old = trend.before {
+                small(
+                  (delta > 0 ? "+" : "") + money(delta) + " ("
+                    + qty(100 * Double(delta) / Double(old.cents)) + " %) desde " + label(old.date))
+              }
+            }
+          }
+        } label: {
+          VStack(alignment: .leading) {
+            Text(item.food.name).bold()
+            if let best = item.rows.first?.quote {
+              small(best.store + " · " + money(best.cents) + "/" + best.unit)
+            }
+            small(item.rows.count > 1 ? "Diferencia " + money(item.spread) : "Una tienda")
+          }
+        }
+      }
+    }.searchable(text: $search).navigationTitle("Análisis de precios")
+      .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+struct AboutChef: View {
+  @Environment(Home.self) var h
+  @AppStorage("lastWeekSync") var weekSync = 0.0
+  @AppStorage("lastProfileSync") var profileSync = 0.0
+  @State var status = ""
+  @State var busy = false
+  @State var newer = false
+  struct Release: Decodable {
+    let version: String
+    let build: Int
+  }
+  let version =
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+  let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+  func syncLabel(_ name: String, _ stamp: Double, _ linked: Bool, _ state: String) -> some View {
+    VStack(alignment: .leading) {
+      LabeledContent(name, value: linked ? state : "Sin vincular")
+      if linked && stamp > 0 {
+        small(Date(timeIntervalSince1970: stamp).formatted(date: .abbreviated, time: .shortened))
+      }
+    }
+  }
+  var body: some View {
+    List {
+      Section("Instalada") {
+        LabeledContent("Versión", value: version + " (" + build + ")")
+        LabeledContent("Publicación", value: "24 dic 2026")
+        Button("Comprobar actualizaciones") {
+          busy = true
+          Task {
+            defer { busy = false }
+            do {
+              let request = URLRequest(
+                url: URL(string: endpoint + "/version.json")!,
+                cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+              let (data, _) = try await URLSession.shared.data(for: request)
+              let release = try JSONDecoder().decode(Release.self, from: data)
+              newer = release.build > (Int(build) ?? 0)
+              status =
+                newer
+                ? "Disponible " + release.version
+                  + ". Instálala con Xcode o abre la aplicación web."
+                : "Tienes la última versión publicada."
+            } catch { status = "No se pudo comprobar. Revisa la conexión." }
+          }
+        }.disabled(busy)
+        if !status.isEmpty { small(status) }
+        Link("Abrir Chef Compra en la web", destination: URL(string: endpoint + "/")!)
+      }
+      Section("Última sincronización") {
+        syncLabel("Lista familiar", weekSync, !h.family.isEmpty, h.syncStatus)
+        syncLabel("Mis dispositivos", profileSync, !h.privateCode.isEmpty, h.profileState)
+      }
+      Section("Historial de novedades") {
+        Text("1.1.0 · 24 dic 2026").bold()
+        small(
+          "Historial semanal, importes editables, análisis de precios y comprobación de versiones.")
+        Text("1.0 · 24 dic 2026").bold()
+        small("Sincronización entre dispositivos y exportación para la web.")
+        Text("Inicial · 23 dic 2026").bold()
+        small("Compra, menú, tickets y comparación de cinco supermercados.")
+      }
+    }.navigationTitle("Acerca de Chef Compra").navigationBarTitleDisplayMode(.inline)
   }
 }

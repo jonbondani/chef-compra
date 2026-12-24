@@ -176,3 +176,80 @@ export function generate(
   }
   return meals;
 }
+
+export function purchasePatch(w, f, n, q) {
+  const purchases = (w.purchases || []).filter((p) => id(p.food) !== id(f));
+  if (!has(w.done, f))
+    purchases.push({
+      food: f,
+      amount: n,
+      date: now(),
+      store: q?.store,
+      estimate: q ? cost(q, n) : undefined,
+    });
+  return { done: toggle(w.done, f), purchases };
+}
+export function archive(weeks) {
+  return Object.entries(weeks)
+    .flatMap(([slot, w]) => {
+      const lines = w.done
+        .filter((f) => !has(w.pantry, f))
+        .map(
+          (f) =>
+            (w.purchases || []).find((p) => id(p.food) === id(f)) || {
+              food: f,
+            },
+        );
+      if (!lines.length) return [];
+      const [y, m, d] = slot.split("-").map(Number);
+      const paid = lines.reduce((sum, p) => sum + (p.paid ?? 0), 0);
+      const estimate = lines.reduce(
+        (sum, p) => sum + (p.paid == null ? (p.estimate ?? 0) : 0),
+        0,
+      );
+      return [
+        {
+          slot,
+          date: new Date(y, m - 1, d, 12),
+          lines,
+          paid,
+          estimate,
+          missing: lines.filter((p) => p.estimate == null && p.paid == null)
+            .length,
+        },
+      ];
+    })
+    .sort((a, b) => b.date - a.date);
+}
+export function analytics(history, prices) {
+  const prior = new Map(),
+    rows = [];
+  const series = (q) =>
+    JSON.stringify([id(q), q.store, q.source, q.pack || 0, !!q.lidlPlus]);
+  for (const q of history) {
+    const last = prices.get(id(q))?.[q.store];
+    if (
+      !last ||
+      last.date <= q.date ||
+      last.date - q.date > 30 * 86400 ||
+      series(q) !== series(last)
+    )
+      continue;
+    if ((prior.get(series(q))?.date ?? Infinity) > q.date)
+      prior.set(series(q), q);
+  }
+  for (const entry of prices.values()) {
+    const list = Object.values(entry).sort((a, b) => a.cents - b.cents);
+    const changes = list.flatMap((q) => {
+      const before = prior.get(series(q));
+      return before ? [{ q, before, delta: q.cents - before.cents }] : [];
+    });
+    rows.push({
+      f: { name: list[0].name, unit: list[0].unit },
+      list,
+      spread: list.at(-1).cents - list[0].cents,
+      changes,
+    });
+  }
+  return rows.sort((a, b) => b.spread - a.spread);
+}

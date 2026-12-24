@@ -688,3 +688,63 @@ aside {
     width: 34px;
   }
 }
+.insights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.insights button,
+.aboutlink {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  text-align: left;
+  padding: 14px;
+  display: block;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.insights svg {
+  display: block;
+  color: var(--green);
+  margin-bottom: 8px;
+}
+.insights small {
+  font-size: 12px;
+}
+.aboutlink {
+  grid-column: 1/-1;
+  display: flex;
+  padding: 17px;
+}
+.about .primary {
+  width: 100%;
+}
+.weeklog {
+  margin: 18px 0 26px;
+}
+.weeklog h3 {
+  color: var(--green);
+}
+.track,
+.track div {
+  height: 7px;
+  border-radius: 4px;
+  background: #eef3ec;
+}
+.track {
+  margin: 6px 0;
+}
+.barrow {
+  margin: 12px 0 18px;
+}
+@media (min-width: 650px) {
+  .insights button {
+    padding: 16px 18px;
+  }
+  .insights svg {
+    float: left;
+    margin: 7px 15px 0 0;
+  }
+}

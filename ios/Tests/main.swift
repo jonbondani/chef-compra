@@ -60,3 +60,21 @@ offers.lidlPlus = true
 precondition(offers.prices(chicken).first?.cents == 700)
 offers.history[0].date = Date(timeIntervalSinceNow: -90000)
 precondition(offers.prices(chicken).isEmpty)
+var checked = Week()
+checked.extras[chicken] = 0.5
+checked.mark(chicken, amount: 0.5, quote: original)
+precondition(checked.lines.first?.estimate == original.cost(0.5))
+var receipt = checked.lines[0]
+receipt.paid = 271
+checked.confirm(receipt)
+let after = try JSONDecoder().decode(Week.self, from: JSONEncoder().encode(checked))
+precondition(after.lines[0].paid == 271)
+checked.mark(chicken, amount: 0.5, quote: nil)
+precondition(checked.lines.isEmpty)
+var sample = Book()
+var previous = original
+previous.date = original.date.addingTimeInterval(-86400)
+previous.cents += 20
+sample.history = [original, previous]
+precondition(sample.comparisons().first?.rows.first?.delta == -20)
+print("OK · historial de compra y análisis de precios")
