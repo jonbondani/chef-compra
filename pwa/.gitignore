@@ -1,0 +1,5 @@
+node_modules/
+public/ocr/
+public/icon*.png
+src/seed.json
+src/recipes.json

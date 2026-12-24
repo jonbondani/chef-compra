@@ -1,5 +1,7 @@
 # Chef Compra para iPhone
 
+[Instalación de la PWA, exportación y vinculación de dispositivos](../pwa/README.md)
+
 Abre ChefCompra.xcodeproj en Xcode, selecciona el destino ChefCompra y un iPhone con iOS 17 o posterior. Para instalar en tu móvil selecciona tu equipo en Signing & Capabilities y ajusta el identificador si está ocupado. Ejecuta con ⌘R. El proyecto está generado y no requiere librerías externas de Swift. Si cambias project.yml puedes regenerarlo con XcodeGen.
 
 ## Prueba rápida

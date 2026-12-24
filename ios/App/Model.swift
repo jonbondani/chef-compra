@@ -22,7 +22,7 @@ struct Food: Codable, Hashable, Identifiable {
   static func == (a: Self, b: Self) -> Bool { a.id == b.id }
   func hash(into h: inout Hasher) { h.combine(id) }
 }
-struct Quote: Codable, Identifiable {
+struct Quote: Codable, Identifiable, Equatable {
   var store: String
   var cents: Int
   var source: String
@@ -94,6 +94,7 @@ struct Week: Codable, Equatable {
   }
 }
 struct Book: Codable {
+  var profileVersions: [String: SharedProfile]?
   var synced: [String: SharedWeek]?
   var weeks = [String: Week]()
   var history = [Quote]()
@@ -241,4 +242,18 @@ struct SearchResult: Decodable {
     default: return "No disponible"
     }
   }
+}
+
+struct PrivateProfile: Codable, Equatable {
+  var custom: [String: Basket]
+  var codes: [String: Food]
+  var history: [Quote]
+  var expiry: [Food: Date]
+  var travel: Int
+  var lidlPlus: Bool
+  var cp: String
+}
+struct SharedProfile: Codable {
+  let profile: PrivateProfile
+  let revision: Int
 }

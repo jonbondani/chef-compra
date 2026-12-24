@@ -1,5 +1,7 @@
 # chef-compra
 
+[Abrir Chef Compra en el navegador](https://reclamatucomunidad.com/chef/) · [Instalar la PWA y migrar datos](pwa/README.md)
+
 [Aplicación para iPhone y guía de instalación](ios/README.md)
 
 Agente que planifica el menú diario de tu casa y prepara la cesta de la compra con precios reales de los supermercados de España. Funciona sobre un servidor MCP propio, `supermercados-mcp`, que consulta los catálogos de **Mercadona, Carrefour, Dia, Lidl y Aldi**.

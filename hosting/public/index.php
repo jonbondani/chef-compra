@@ -1,3 +1,4 @@
 <?php
-header('Content-Type: application/json');
-echo '{"service":"Chef Compra","version":1}';
+header('Content-Type: text/html; charset=UTF-8');
+header('Cache-Control: no-cache');
+readfile(__DIR__.'/index.html');

@@ -22,6 +22,13 @@ func label(_ date: Date) -> String {
     didSet { UserDefaults.standard.set(family, forKey: "family") }
   }
   var syncing = false
+  var privateCode = UserDefaults.standard.string(forKey: "privateCode") ?? "" {
+    didSet { UserDefaults.standard.set(privateCode, forKey: "privateCode") }
+  }
+  var profileBusy = false
+  var profileState = "Conectando…"
+  var profileConflict: SharedProfile?
+  var profileToken = ""
   var syncStatus = "Conectando…"
   var conflict: SharedWeek?
   var conflictKey = ""
@@ -187,6 +194,13 @@ func label(_ date: Date) -> String {
         NavigationStack { Catalog() }.tabItem { Label("Precios", systemImage: "tag") }
       }.environment(h).environment(\.locale, Locale(identifier: "es_ES"))
         .task(id: phase) { if phase == .active { for f in h.week.basket.keys { h.lookup(f) } } }
+        .task(id: h.privateCode + String(describing: phase)) {
+          guard phase == .active, !h.privateCode.isEmpty else { return }
+          while !Task.isCancelled {
+            await h.syncProfile()
+            try? await Task.sleep(for: .seconds(5))
+          }
+        }
         .task(id: h.family + h.key + String(describing: phase)) {
           guard phase == .active, !h.family.isEmpty else { return }
           while !Task.isCancelled {
