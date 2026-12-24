@@ -10,6 +10,11 @@ struct AddFood: View {
   @State var scanning = false
   @State var code = ""
   @State var count = "1"
+  init(initial: Food? = nil) {
+    _name = State(initialValue: initial?.name ?? "")
+    _unit = State(initialValue: initial?.unit ?? "kg")
+    _count = State(initialValue: initial?.name == "Huevos" ? "6" : "1")
+  }
   var body: some View {
     NavigationStack {
       Form {
@@ -90,8 +95,16 @@ struct Planner: View {
     List {
       Section {
         Dates()
-        NavigationLink("Generar menú por presupuesto") { Generate() }
-        NavigationLink("Crear receta") { NewRecipe() }
+        NavigationLink {
+          Generate()
+        } label: {
+          Label("Generar menú por presupuesto", systemImage: "slider.horizontal.3")
+        }
+        NavigationLink {
+          NewRecipe()
+        } label: {
+          Label("Crear receta", systemImage: "book.closed.fill")
+        }
       } footer: {
         Text("Los ingredientes se suman a Mi compra al guardar cada plato.")
       }
@@ -105,7 +118,9 @@ struct Planner: View {
               HStack {
                 Image(systemName: slot % 2 == 0 ? "sun.max.fill" : "moon.fill").foregroundStyle(
                   slot % 2 == 0 ? Color.orange : Color.indigo
-                ).frame(width: 28)
+                ).frame(width: 38, height: 38).background(
+                  (slot % 2 == 0 ? Color.orange : Color.indigo).opacity(0.12),
+                  in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading) {
                   small(slot % 2 == 0 ? "Comida" : "Cena")
                   Text(m?.dish ?? "Elegir plato").font(.headline)

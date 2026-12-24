@@ -1,3 +1,5 @@
+import basketArt from "../../ios/App/Assets.xcassets/BasketArt.imageset/art.png";
+import foodsArt from "../../ios/App/Assets.xcassets/Foods.imageset/art.png";
 import { Dashboard, AboutLink } from "./Insights";
 import { purchasePatch } from "./model";
 import React, { useState, useEffect, useRef } from "react";
@@ -116,6 +118,22 @@ function download(text, name, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 function FoodIcon({ f }) {
+  const index = ["leche", "huevos", "pan", "arroz", "tomate", "pollo"].indexOf(
+    norm(f.name),
+  );
+  if (index >= 0)
+    return (
+      <span
+        aria-hidden="true"
+        className="still"
+        style={{
+          backgroundImage: "url(" + foodsArt + ")",
+          backgroundPosition:
+            (index % 3) * 50 + "% " + (index < 3 ? 18 : 84) + "%",
+        }}
+      />
+    );
+
   const [Icon, color] = /leche|yogur/.test(norm(f.name))
     ? [Milk, "blue"]
     : /arroz|pan|pasta|avena|harina/.test(norm(f.name))
@@ -288,7 +306,9 @@ function App() {
           <h1>{["Mi compra", "Menú semanal", "Precios", "Ajustes"][tab]}</h1>
           {tab < 2 && <Range d={s.date} />}
         </div>
-        <Page {...ctx} />
+        <div className="page" key={tab}>
+          <Page {...ctx} />
+        </div>
       </main>
       <nav>
         <div className="wrap">
@@ -332,39 +352,35 @@ function Shopping(ctx) {
         </button>
       )}
       <section className="total">
-        <div>
+        <img src={basketArt} alt="" />
+        <div className="cost">
+          <small>{b.missing ? "Subtotal estimado" : "Total estimado"}</small>
+          <strong className={b.total >= 100000 ? "long" : ""}>
+            {money(b.total)}
+          </strong>
           <button
             className="store"
             onClick={() => open("Elegir comercio", Stores)}
           >
             {store || "Mejor combinación"}
-            <ChevronDown size={17} />
+            <ChevronDown size={16} />
           </button>
-          <strong>{money(b.total)}</strong>
-          <small>
-            {b.missing
-              ? "Subtotal · faltan " + b.missing + " precios"
-              : store
-                ? "+" + money(b.delta) + " frente al mínimo comparable"
-                : b.fee
-                  ? "Incluye " + money(b.fee) + " en desplazamientos"
-                  : "Total estimado"}
-          </small>
-          {!!b.estimated && (
-            <small>{b.estimated} con precio de otra tienda</small>
+          {store ? (
+            <small>+{money(b.delta)} frente al mínimo comparable</small>
+          ) : (
+            b.fee > 0 && <small>Incluye {money(b.fee)} en viajes</small>
           )}
+          {b.missing > 0 && <small>{b.missing} sin precio</small>}
+          {b.estimated > 0 && <small>{b.estimated} de otra tienda</small>}
         </div>
-        <div
-          className="meter"
-          style={{ "--value": (done / (active.length || 1)) * 360 + "deg" }}
-        >
-          <div>
-            <b>
-              {done}/{active.length}
-            </b>
-            <small>En cesta</small>
+        {active.length > 0 && (
+          <div className="progressline">
+            <progress value={done} max={active.length} />
+            <span>
+              {done} de {active.length} en cesta
+            </span>
           </div>
-        </div>
+        )}
       </section>
       <div className="actions">
         <button className="primary" onClick={add}>
@@ -1188,7 +1204,10 @@ function Menu({ w, s }) {
         {Array.from({ length: 7 }, (_, i) => {
           let d = plus(s.date, i);
           return (
-            <section className="list" key={i}>
+            <section
+              className={"list" + (iso(d) === iso(new Date()) ? " today" : "")}
+              key={i}
+            >
               <h3>
                 {d.toLocaleDateString("es-ES", { weekday: "long" })} · {day(d)}
               </h3>

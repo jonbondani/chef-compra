@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import {
+  ChevronRight,
   Info,
   History,
   ChartNoAxesCombined,
   RefreshCw,
-  ChevronRight,
 } from "lucide-react";
 import { archive, analytics, id, shops, plus, key } from "./model";
 import { save, current, toast } from "./store";
@@ -211,8 +211,8 @@ function Analysis({ s, prices }) {
     <>
       <p>
         Último precio registrado por comercio. La diferencia es por kg, litro o
-        unidad. Comprueba las variedades y formatos. Los cambios comparan la misma
-        referencia con su primer registro de los 30 días anteriores.
+        unidad. Comprueba las variedades y formatos. Los cambios comparan la
+        misma referencia con su primer registro de los 30 días anteriores.
       </p>
       <input
         placeholder="Buscar producto"
@@ -280,16 +280,22 @@ export function Dashboard({ s, prices, open }) {
   return (
     <div className="insights">
       <button onClick={() => open("Historial de compras", HistoryView)}>
-        <History />
+        <span>
+          <History />
+          <ChevronRight />
+        </span>
         Historial de compras
         <small>
           {w
             ? day(w.date) + " · " + w.lines.length + " en cesta"
-            : "Sin compras marcadas"}
+            : "Sin compras aún"}
         </small>
       </button>
       <button onClick={() => open("Análisis de precios", Analysis)}>
-        <ChartNoAxesCombined />
+        <span>
+          <ChartNoAxesCombined />
+          <ChevronRight />
+        </span>
         Análisis de precios
         <small>
           {changes.some((c) => c.delta)
@@ -298,7 +304,7 @@ export function Dashboard({ s, prices, open }) {
               changes.filter((c) => c.delta > 0).length +
               " subidas"
             : rows.filter((r) => r.list.length > 1).length +
-              " productos comparables"}
+              " productos comparados"}
         </small>
       </button>
     </div>

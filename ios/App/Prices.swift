@@ -52,6 +52,11 @@ struct Catalog: View {
             History(food: f)
           } label: {
             HStack {
+              if let pos = ["Leche", "Huevos", "Pan", "Arroz", "Tomate", "Pollo"].firstIndex(
+                of: f.name)
+              {
+                FoodArt(position: pos)
+              }
               Text(f.name)
               Spacer()
               if let p = h.book.prices(f).first {

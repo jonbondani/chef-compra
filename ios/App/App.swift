@@ -244,33 +244,33 @@ struct Dates: View {
     }.buttonStyle(.borderless)
   }
 }
-struct Shopping: View {
-  @Environment(Home.self) var h
-  @State var add = false
-  @State var detail: Food?
+struct FoodArt: View {
+  let position: Int
   var body: some View {
-    let w = h.week
-    let bill = Bill(w, h.book, h.store)
-    List {
-      Dates()
-      Section {
-        NavigationLink {
-          PurchaseArchive()
-        } label: {
-          Label("Historial de compras", systemImage: "clock.arrow.circlepath")
-        }
-        NavigationLink {
-          PriceInsights()
-        } label: {
-          Label("Análisis de precios", systemImage: "chart.bar")
-        }
-      }
-      NavigationLink("Familia y desplazamientos") { Family() }
-      if !w.basket.isEmpty {
-        VStack(alignment: .leading, spacing: 9) {
+    Image("Foods").resizable().frame(width: 132, height: 132)
+      .offset(x: CGFloat(1 - position % 3) * 44, y: position < 3 ? 28 : -32)
+      .frame(width: 44, height: 44).clipped().accessibilityHidden(true)
+  }
+}
+struct BasketSummary: View {
+  @Environment(Home.self) var h
+  @Environment(\.colorScheme) var scheme
+  @Environment(\.dynamicTypeSize) var textSize
+  let bill: Bill
+  var dark: Bool { scheme == .dark }
+  var body: some View {
+    let active = Set(h.week.basket.keys).subtracting(h.week.pantry)
+    let count = active.intersection(h.week.done).count
+    VStack(spacing: 12) {
+      HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
+          Text(bill.missing > 0 ? "Subtotal estimado" : "Total estimado").font(
+            .subheadline.weight(.medium))
+          Text(money(bill.total)).font(.system(size: 43, weight: .bold, design: .rounded))
+            .minimumScaleFactor(0.55).lineLimit(1).contentTransition(.numericText())
           Menu {
             ForEach([""] + shops, id: \.self) { s in
-              let b = Bill(w, h.book, s)
+              let b = Bill(h.week, h.book, s)
               Button(
                 (s.isEmpty ? "Mejor combinación" : s) + " · " + money(b.total)
                   + (b.fallback.isEmpty ? "" : " estimado")
@@ -278,36 +278,169 @@ struct Shopping: View {
               ) { h.store = s }
             }
           } label: {
-            HStack {
-              Text(h.store.isEmpty ? "Mejor combinación" : h.store).bold()
-              Image(systemName: "chevron.down.circle.fill")
+            HStack(spacing: 5) {
+              Text(h.store.isEmpty ? "Mejor combinación" : h.store)
+              Image(systemName: "chevron.down").font(.caption2.bold())
             }
-          }.buttonStyle(.borderless).tint(.white)
-          Text(money(bill.total)).font(.system(.largeTitle, design: .rounded, weight: .bold))
-            .monospacedDigit()
-          if bill.missing > 0 {
-            Text("Subtotal · \(bill.missing) sin precio").bold().foregroundStyle(.yellow)
+            .font(.subheadline.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 9)
+            .background(.white.opacity(dark ? 0.13 : 0.72), in: Capsule())
+          }.buttonStyle(.plain)
+          if !h.store.isEmpty {
+            Text("+\(money(bill.extra)) frente al mínimo comparable").font(.caption)
           }
-          Text(
-            h.store.isEmpty
-              ? "Compra óptima · viajes \(money(bill.trips))"
-              : "+\(money(bill.extra)) frente al mínimo comparable"
-          ).font(.subheadline)
+          if bill.trips > 0 { Text("Incluye \(money(bill.trips)) en viajes").font(.caption) }
+          if bill.missing > 0 { Text("\(bill.missing) sin precio").font(.caption.bold()) }
           if !bill.fallback.isEmpty {
-            Text("Estimación con \(bill.fallback.count) precios de otros comercios").font(.caption)
+            Text("\(bill.fallback.count) precios de otras tiendas").font(.caption)
           }
-          ProgressView(
-            value: Double(w.done.subtracting(w.pantry).intersection(w.basket.keys).count),
-            total: Double(max(1, w.basket.count - w.pantry.count))
-          ).tint(.mint)
-        }.foregroundStyle(.white).padding(.vertical, 6).listRowBackground(green)
+        }.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+        if !textSize.isAccessibilitySize {
+          Image("BasketArt").resizable().scaledToFit().frame(maxWidth: 155, maxHeight: 148)
+            .accessibilityHidden(true)
+        }
       }
-      Button("Añadir producto", systemImage: "plus.circle.fill") { add = true }.font(.headline)
-      if w.basket.isEmpty {
-        ContentUnavailableView(
-          "Lista vacía", systemImage: "basket",
-          description: Text("Añade productos o elige platos en Menú."))
+      if !active.isEmpty {
+        HStack {
+          ProgressView(value: Double(count), total: Double(active.count)).tint(dark ? .mint : green)
+          Text("\(count) de \(active.count) en cesta").font(.caption.weight(.medium))
+        }
       }
+    }.padding(17).foregroundStyle(dark ? Color.white : Color(red: 0.025, green: 0.24, blue: 0.18))
+      .background(
+        LinearGradient(
+          colors: dark
+            ? [
+              Color(red: 0.08, green: 0.22, blue: 0.18), Color(red: 0.12, green: 0.41, blue: 0.35),
+            ]
+            : [
+              Color(red: 0.86, green: 0.97, blue: 0.92), Color(red: 0.58, green: 0.86, blue: 0.75),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing),
+        in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+  }
+}
+struct InsightButton: View {
+  let title: String
+  let detail: String
+  let symbol: String
+  let color: Color
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack {
+          Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(
+            .white
+          ).frame(width: 32, height: 32).background(
+            color.gradient, in: RoundedRectangle(cornerRadius: 10))
+          Spacer()
+          Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+        }.padding(.bottom, 5)
+        Text(title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+        Text(detail).font(.caption).foregroundStyle(.secondary)
+      }.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+          Color(uiColor: .secondarySystemGroupedBackground),
+          in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+    }.buttonStyle(.plain)
+  }
+}
+struct PurchaseHome: View {
+  @Environment(Home.self) var h
+  @Environment(\.dynamicTypeSize) var textSize
+  @Binding var add: Bool
+  @Binding var ticket: Bool
+  @Binding var quick: Food?
+  @Binding var archive: Bool
+  @Binding var analysis: Bool
+  let bill: Bill
+  let foods = ["Leche", "Huevos", "Pan", "Arroz", "Tomate", "Pollo"]
+  var body: some View {
+    let count = h.book.weeks.values.filter { !$0.lines.isEmpty }.count
+    let comparable = h.book.comparisons().filter { $0.rows.count > 1 }.count
+    let layout =
+      textSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    VStack(spacing: 14) {
+      Dates().padding(.horizontal, 10)
+      BasketSummary(bill: bill)
+      layout {
+        Button {
+          add = true
+        } label: {
+          Label("Añadir producto", systemImage: "plus").frame(maxWidth: .infinity)
+        }.buttonStyle(.borderedProminent).tint(Color(red: 0, green: 0.50, blue: 0.35))
+        Button {
+          ticket = true
+        } label: {
+          Label("Ticket", systemImage: "receipt")
+        }.buttonStyle(.bordered)
+      }.buttonBorderShape(.capsule).controlSize(.large).font(.subheadline.weight(.semibold))
+      layout {
+        InsightButton(
+          title: "Historial de compras",
+          detail: count == 0 ? "Sin compras aún" : "\(count) sem. con compras",
+          symbol: "clock.arrow.circlepath", color: .blue
+        ) { archive = true }
+        InsightButton(
+          title: "Análisis de precios", detail: "\(comparable) productos comparados",
+          symbol: "chart.line.uptrend.xyaxis", color: .orange
+        ) { analysis = true }
+      }.fixedSize(horizontal: false, vertical: true)
+      if h.week.basket.isEmpty {
+        HStack {
+          Text("Compra rápida").font(.title3.bold())
+          Spacer()
+          Button("Ver catálogo") { add = true }.font(.subheadline).buttonStyle(.borderless)
+        }.padding(.top, 5)
+        LazyVGrid(
+          columns: Array(
+            repeating: GridItem(.flexible(), spacing: 10),
+            count: textSize.isAccessibilitySize ? 1 : 2), spacing: 10
+        ) {
+          ForEach(foods.indices, id: \.self) { i in
+            let f = Food(name: foods[i], unit: i == 0 ? "l" : i == 1 ? "ud" : "kg")
+            Button {
+              quick = f
+            } label: {
+              HStack(spacing: 6) {
+                FoodArt(position: i)
+                VStack(alignment: .leading, spacing: 3) {
+                  Text(f.name).font(.subheadline.weight(.semibold))
+                  if let q = h.book.prices(f).first {
+                    Text(money(q.cents) + "/" + f.unit).font(.caption2).foregroundStyle(.secondary)
+                      .lineLimit(1).minimumScaleFactor(0.8)
+                  }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
+              }.padding(10).background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }.buttonStyle(.plain)
+          }
+        }
+      }
+    }
+  }
+}
+
+struct Shopping: View {
+  @State var quick: Food?
+  @State var ticket = false
+  @State var archive = false
+  @State var analysis = false
+  @Environment(Home.self) var h
+  @State var add = false
+  @State var detail: Food?
+  var body: some View {
+    let w = h.week
+    let bill = Bill(w, h.book, h.store)
+    List {
+      PurchaseHome(
+        add: $add, ticket: $ticket, quick: $quick, archive: $archive, analysis: $analysis,
+        bill: bill
+      )
+      .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
       Section {
         ForEach(w.basket.keys.sorted { $0.name < $1.name }) { f in
           let q = bill.items[f]
@@ -380,13 +513,22 @@ struct Shopping: View {
           )
         }
       }
-    }.navigationTitle("Mi compra").toolbar {
-      NavigationLink {
-        AboutChef()
-      } label: {
-        Label("Acerca de Chef Compra", systemImage: "info.circle")
-      }
-    }.sheet(isPresented: $add) { AddFood() }
+    }.navigationDestination(isPresented: $archive) { PurchaseArchive() }
+      .navigationDestination(isPresented: $analysis) { PriceInsights() }
+      .sheet(isPresented: $ticket) { Record() }
+      .sheet(item: $quick) { food in AddFood(initial: food) }
+      .navigationTitle("Mi compra").toolbar {
+        NavigationLink {
+          Family()
+        } label: {
+          Label("Familia y desplazamientos", systemImage: "person.2.fill")
+        }
+        NavigationLink {
+          AboutChef()
+        } label: {
+          Label("Acerca de Chef Compra", systemImage: "info.circle")
+        }
+      }.sheet(isPresented: $add) { AddFood() }
       .sheet(item: $detail) { f in NavigationStack { History(food: f) } }
   }
 }
@@ -567,6 +709,8 @@ struct AboutChef: View {
         syncLabel("Mis dispositivos", profileSync, !h.privateCode.isEmpty, h.profileState)
       }
       Section("Historial de novedades") {
+        Text("1.2.0 · 24 dic 2026").bold()
+        small("Inicio ilustrado, accesos rápidos, navegación renovada y modo oscuro.")
         Text("1.1.0 · 24 dic 2026").bold()
         small(
           "Historial semanal, importes editables, análisis de precios y comprobación de versiones.")

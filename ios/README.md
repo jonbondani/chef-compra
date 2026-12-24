@@ -33,3 +33,7 @@ Los archivos PHP de hosting se alojan fuera de la raíz pública. Solo se expone
 ## Pruebas
 
 Desde ios ejecuta `swiftc App/Model.swift Tests/main.swift -o /tmp/chef-check && /tmp/chef-check`. Desde la raíz, con las dependencias de desarrollo instaladas, ejecuta `python -m pytest tests/test_ios.py`.
+
+## Inicio y versión
+
+En Mi compra se accede al historial de la semana, al análisis por producto y a la captura de tickets. El botón de información de la barra superior abre Acerca de Chef Compra. Los cambios de precios no alteran las estimaciones guardadas al marcar productos en cesta. Puedes confirmar lo pagado en el historial. La lista familiar incluye los importes de compra de la semana compartida. Actualiza todos los dispositivos que editen el grupo para que conserven estos campos.

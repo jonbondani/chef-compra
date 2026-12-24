@@ -1,8 +1,27 @@
 {
-  "version":"1.1.0","build":2,"date":"2026-12-24",
-  "releases":[
-    {"version":"1.1.0","date":"2026-12-24","notes":"Historial semanal con importes editables, análisis de precios y comprobación de actualizaciones."},
-    {"version":"1.0","date":"2026-12-24","notes":"Aplicación web instalable, sincronización entre dispositivos y migración desde iOS."},
-    {"version":"Inicial","date":"2026-12-23","notes":"Compra, menú semanal, tickets y comparación de cinco supermercados."}
+  "version": "1.2.0",
+  "build": 3,
+  "date": "2026-12-24",
+  "releases": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-24",
+      "notes": "Inicio ilustrado, accesos rápidos, navegación renovada y modo oscuro."
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-12-24",
+      "notes": "Historial semanal con importes editables, análisis de precios y comprobación de actualizaciones."
+    },
+    {
+      "version": "1.0",
+      "date": "2026-12-24",
+      "notes": "Aplicación web instalable, sincronización entre dispositivos y migración desde iOS."
+    },
+    {
+      "version": "Inicial",
+      "date": "2026-12-23",
+      "notes": "Compra, menú semanal, tickets y comparación de cinco supermercados."
+    }
   ]
 }

@@ -35,3 +35,11 @@ Pruebas con Chrome instalado y una URL de pruebas que termine en barra:
 - `node tests/browser.mjs URL` verifica la navegación móvil, las cantidades, el OCR con un ticket sintético y la reapertura sin red. Con WK=1 utiliza Playwright WebKit.
 - `node tests/shared.mjs URL` utiliza dos navegadores y dos códigos aleatorios. Escribe dos registros de prueba en el servicio.
 - En macOS, crea un directorio temporal y compila `swiftc ../ios/App/Model.swift tests/interop/main.swift -o /tmp/chef-interop`. Ejecuta `/tmp/chef-interop DIR`, `node tests/interop/check.mjs DIR` y `/tmp/chef-interop DIR read` para comprobar los dos formatos cifrados. Ejecuta `node tests/interop/import.mjs URL DIR/Chef.json` para comprobar la migración.
+
+## Versión 1.2.0 y compras anteriores
+
+En Ajustes → Acerca de Chef Compra puedes consultar la versión, la fecha de publicación, las novedades y la última sincronización correcta de la lista y de tu perfil. El botón de comprobación consulta version.json. En iOS nativo se abre con el botón de información de Mi compra. Instalar una nueva compilación nativa sigue requiriendo firma.
+
+Al marcar un producto en cesta se guarda la estimación de la línea en esa semana, sin viajes. En Historial de compras puedes confirmar el total de la línea y el comercio. Los importes confirmados se comparten con el grupo familiar de esa semana. Los productos de versiones anteriores sin importe quedan identificados. Desmarcar un artículo lo saca del historial semanal. Usa la versión actual en los dispositivos que editan la semana para conservar los nuevos campos.
+
+Análisis de precios muestra la diferencia entre tiendas por unidad. La evolución compara la misma fuente, formato y tienda con su primer registro disponible en los 30 días anteriores al último. Puede haber diferencias entre variedades. El histórico de la compra no depende de la actualización de los precios.
