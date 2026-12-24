@@ -78,3 +78,20 @@ previous.cents += 20
 sample.history = [original, previous]
 precondition(sample.comparisons().first?.rows.first?.delta == -20)
 print("OK · historial de compra y análisis de precios")
+
+let familyBook = Book(
+  history: try JSONDecoder().decode(
+    [Quote].self, from: Data(contentsOf: URL(fileURLWithPath: "App/Prices.json"))))
+var familyWeek = Week()
+familyWeek.plan(0, Meal(dish: "Arroz con pollo", people: 2))
+let personal = Preferences(person: "Ana", protein: "high", lean: true, mild: true, cream: "Aldi")
+let combined = familyBook.suggest(
+  familyWeek, people: 1, budget: 15000, avoid: "", prefer: "", prefs: personal)!
+precondition(combined.meals.count == 15 && combined.meals[0] == familyWeek.meals[0])
+precondition(combined.basket[Food(name: "Crema de verduras Aldi", unit: "l")] == 0.4)
+precondition(!personal.accepts(recipes["Arroz con pollo"]!, "pollo picante"))
+for i in 0..<14 {
+  let m = macros(combined.menu("Ana", i)!.ingredients!)!
+  precondition(m[1] >= 20 && m[3] <= 10)
+}
+print("OK · menú personal, cremas y nutrición")

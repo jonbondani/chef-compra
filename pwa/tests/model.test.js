@@ -80,3 +80,33 @@ test("tendencia solo para misma referencia y hasta 30 días", () => {
   assert.equal(row.spread, 49);
   assert.equal(row.changes[0].delta, 50);
 });
+
+import { macros, personalMeal } from "../src/model.js";
+test("menús personales, crema y límites por ración", () => {
+  let w = blank();
+  w.meals[0] = { dish: "Arroz con pollo", people: 2 };
+  const run = (opts, d = base) =>
+    generate(w, d, prices, 0, 1, 15000, "", "", {
+      person: "Ana",
+      lean: true,
+      mild: true,
+      ...opts,
+    });
+  assert.equal(run({}, { "Pollo picante": base["Arroz con pollo"] }), null);
+  for (const cream of ["Carrefour", "Dia", "Aldi"])
+    for (const protein of ["medium", "high"]) {
+      const meals = run({ cream, protein });
+      assert.equal(Object.keys(meals).length, 15);
+      assert.deepEqual(meals[0], w.meals[0]);
+      for (let i = 0; i < 14; i++) {
+        const meal = personalMeal(meals, i, "ana");
+        assert.equal(meal.dish.includes(cream), [3, 9].includes(i));
+        const m = macros(meal.ingredients);
+        assert.ok(
+          m[3] <= 10 &&
+            (protein === "medium" ? m[1] >= 10 && m[1] < 20 : m[1] >= 20),
+        );
+      }
+      w.meals = meals;
+    }
+});

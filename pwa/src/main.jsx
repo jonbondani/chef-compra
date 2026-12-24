@@ -62,6 +62,9 @@ import {
   cost,
   bill,
   generate,
+  macros,
+  personalMeal,
+  nextSlot,
   norm,
 } from "./model";
 import {
@@ -1212,30 +1215,58 @@ function Menu({ w, s }) {
                 {d.toLocaleDateString("es-ES", { weekday: "long" })} · {day(d)}
               </h3>
               {[0, 1].map((j) => {
-                let m = w.meals[i * 2 + j],
+                let baseSlot = i * 2 + j,
                   label = j ? "Cena" : "Comida";
                 return (
-                  <button
-                    key={j}
-                    className="line"
-                    onClick={() =>
-                      open(label + " · " + day(d), Meal, { slot: i * 2 + j })
-                    }
-                  >
-                    {j ? <Moon /> : <Sun />}
-                    <div>
-                      <small>{label}</small>
-                      {m?.dish || "Elegir plato"}
-                    </div>
-                    {m ? (
-                      <>
-                        <Users size={16} />
-                        {m.people}
-                      </>
-                    ) : (
-                      <Plus />
+                  <div key={j}>
+                    {[
+                      baseSlot,
+                      ...Object.keys(w.meals)
+                        .map(Number)
+                        .filter((x) => x >= 14 && x % 14 === baseSlot),
+                    ].map((slot) => {
+                      let m = w.meals[slot],
+                        label = j ? "Cena" : "Comida";
+                      return (
+                        <button
+                          key={slot}
+                          className="line"
+                          onClick={() =>
+                            open(label + " · " + day(d), Meal, { slot })
+                          }
+                        >
+                          {j ? <Moon /> : <Sun />}
+                          <div>
+                            <small>
+                              {label}
+                              {m?.person && " · " + m.person}
+                            </small>
+                            {m?.dish || "Elegir plato"}
+                          </div>
+                          {m ? (
+                            <>
+                              <Users size={16} />
+                              {m.people}
+                            </>
+                          ) : (
+                            <Plus />
+                          )}
+                        </button>
+                      );
+                    })}
+                    {w.meals[baseSlot] && (
+                      <button
+                        className="line"
+                        onClick={() =>
+                          open(label + " · " + day(d), Meal, {
+                            slot: nextSlot(w.meals, baseSlot),
+                          })
+                        }
+                      >
+                        <Plus /> Otra {label.toLowerCase()}
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
             </section>
@@ -1243,6 +1274,24 @@ function Menu({ w, s }) {
         })}
       </div>
     </>
+  );
+}
+function Nutrition({ ingredients }) {
+  const m = macros(ingredients);
+  return (
+    <small>
+      {m
+        ? "≈ " +
+          Math.round(m[0]) +
+          " kcal · P " +
+          num(m[1]) +
+          " · HC " +
+          num(m[2]) +
+          " · G " +
+          num(m[3]) +
+          " g"
+        : "Sin estimación nutricional"}
+    </small>
   );
 }
 function People({ n, set }) {
@@ -1267,11 +1316,12 @@ function Meal({ s, w, slot }) {
   if (old?.ingredients) dishes[old.dish] = old.ingredients;
   let [dish, D] = useState(old?.dish || Object.keys(dishes)[0]),
     [people, P] = useState(old?.people || 2),
+    [person, N] = useState(old?.person || ""),
     ingredients = dishes[dish];
   function apply(remove) {
     let meals = { ...w.meals };
     if (remove) delete meals[slot];
-    else meals[slot] = { dish, people, ingredients };
+    else meals[slot] = { dish, people, ingredients, person: person.trim() };
     edit({ meals });
     if (!remove) pairs(ingredients).forEach(([f]) => lookup(f));
     close();
@@ -1289,6 +1339,9 @@ function Meal({ s, w, slot }) {
         </select>
       </label>
       <People n={people} set={P} />
+      <Field label="Para quién" placeholder="Todos" value={person} set={N} />
+      <small>Por ración</small>
+      <Nutrition ingredients={ingredients} />
       <h3>Ingredientes para {people}</h3>
       {pairs(ingredients).map(([f, n]) => (
         <div className="line" key={id(f)}>
@@ -1371,15 +1424,33 @@ function Recipe({ s }) {
   );
 }
 function Generate({ s, w, prices }) {
+  const [prefs, setPrefs] = useState({
+    person: "",
+    cream: "",
+    protein: "",
+    lean: false,
+    mild: false,
+  });
+  const changePref = (k, v) => setPrefs({ ...prefs, [k]: v });
   const [people, P] = useState(2),
     [budget, B] = useState("75"),
     [avoid, A] = useState(""),
     [prefer, F] = useState(""),
     [meals, M] = useState();
-  useEffect(() => M(undefined), [people, budget, avoid, prefer]);
+  useEffect(() => M(undefined), [people, budget, avoid, prefer, prefs]);
   return (
     <>
       <People n={people} set={P} />
+      <Field
+        label="Para quién"
+        placeholder="Todos"
+        value={prefs.person}
+        set={(v) => changePref("person", v)}
+      />
+      <small>
+        Se sustituye solo el menú de ese nombre. Las raciones se suman a la
+        compra familiar.
+      </small>
       <Amount label="Presupuesto semanal (€)" value={budget} set={B} />
       <Field
         label="Preferir"
@@ -1388,6 +1459,53 @@ function Generate({ s, w, prices }) {
         set={F}
       />
       <Field label="Excluir" placeholder="Leche, queso" value={avoid} set={A} />
+      <h3>Por ración</h3>
+      <label>
+        Proteínas
+        <select
+          value={prefs.protein}
+          onChange={(e) => changePref("protein", e.target.value)}
+        >
+          <option value="">Sin límite</option>
+          <option value="medium">Media · 10 a &lt;20 g</option>
+          <option value="high">Alta · ≥20 g</option>
+        </select>
+      </label>
+      {[
+        ["lean", "Baja en grasas · ≤10 g"],
+        ["mild", "Sin picante"],
+      ].map(([k, label]) => (
+        <label key={k} className="tick">
+          <input
+            type="checkbox"
+            checked={prefs[k]}
+            onChange={(e) => changePref(k, e.target.checked)}
+          />
+          {label}
+        </label>
+      ))}
+      <label>
+        Crema de verduras
+        <select
+          value={prefs.cream}
+          onChange={(e) => changePref("cream", e.target.value)}
+        >
+          <option value="">Sin añadir</option>
+          {["Carrefour", "Dia", "Aldi"].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+      </label>
+      {prefs.cream && (
+        <small>
+          200 ml el martes y el viernes para cenar, con pollo o lentejas.
+        </small>
+      )}
+      <small>
+        Sin límites se busca variedad. P proteínas · HC hidratos · G grasas.
+        Estimación USDA con ingredientes declarados, pescado blanco para merluza
+        y crema de Dia como referencia. El picante se filtra por nombre.
+      </small>
       <p>
         Se comparan nombres e ingredientes con precio. Revisa los alérgenos por
         separado.
@@ -1406,6 +1524,7 @@ function Generate({ s, w, prices }) {
               decimal(budget) * 100,
               avoid,
               prefer,
+              prefs,
             ),
           )
         }
@@ -1414,7 +1533,7 @@ function Generate({ s, w, prices }) {
       </button>
       {meals === null && (
         <p>
-          No encontré una combinación. Revisa el presupuesto, exclusiones y
+          No encontré una combinación. Revisa el presupuesto, filtros y
           productos sin precio.
         </p>
       )}
@@ -1430,8 +1549,15 @@ function Generate({ s, w, prices }) {
             <div className="line" key={i}>
               {day(plus(s.date, i))}
               <div>
-                {meals[i * 2].dish}
-                <small>{meals[i * 2 + 1].dish}</small>
+                {[0, 1].map((j) => {
+                  const meal = personalMeal(meals, i * 2 + j, prefs.person);
+                  return (
+                    <div key={j}>
+                      {meal.dish}
+                      <Nutrition ingredients={meal.ingredients} />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -1442,7 +1568,7 @@ function Generate({ s, w, prices }) {
               close();
             }}
           >
-            Sustituir menú de esta semana
+            Guardar menú de {prefs.person.trim() || "todos"}
           </button>
         </>
       )}

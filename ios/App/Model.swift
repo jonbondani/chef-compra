@@ -35,16 +35,73 @@ struct Quote: Codable, Identifiable, Equatable {
   var food: Food { Food(name: name, unit: unit) }
   var id: String { food.id + store + String(date.timeIntervalSince1970) }
 }
+// USDA SR Legacy per 100 g, whiting as a proxy for hake. Dia vegetable soup reference for all three stores.
+let nutritionJSON =
+  #"{"pepino|kg": [15.0, 0.65, 3.63, 0.11], "calabaza|kg": [26.0, 1.0, 6.5, 0.1], "espinacas|kg": [23.0, 2.86, 3.63, 0.39], "arroz|kg": [365.0, 7.13, 79.95, 0.66], "pasta|kg": [371.0, 13.04, 74.67, 1.51], "ajo|kg": [149.0, 6.36, 33.06, 0.5], "champinones|kg": [22.0, 3.09, 3.26, 0.34], "calabacin|kg": [17.0, 1.21, 3.11, 0.32], "cebolla|kg": [40.0, 1.1, 9.34, 0.1], "patata|kg": [77.0, 2.05, 17.49, 0.09], "brocoli|kg": [34.0, 2.82, 6.64, 0.37], "zanahoria|kg": [41.0, 0.93, 9.58, 0.24], "tomate|kg": [18.0, 0.88, 3.89, 0.2], "pollo|kg": [120.0, 22.5, 0.0, 2.62], "queso|kg": [393.0, 26.96, 1.44, 30.99], "leche|l": [50.0, 3.3, 4.8, 1.98], "huevos|ud": [143.0, 12.56, 0.72, 9.51], "aceite de oliva|l": [884.0, 0.0, 0.0, 100.0], "lentejas|kg": [352.0, 24.63, 63.35, 1.06], "salmon|kg": [142.0, 19.84, 0.0, 6.34], "atun|kg": [86.0, 19.44, 0.0, 0.96], "merluza|kg": [90.0, 18.31, 0.0, 1.31], "garbanzos|kg": [378.0, 20.47, 62.95, 6.04], "pan|kg": [266.0, 8.85, 49.42, 3.33], "crema de verduras carrefour|l": [52, 1.1, 4.7, 2.9], "crema de verduras dia|l": [52, 1.1, 4.7, 2.9], "crema de verduras aldi|l": [52, 1.1, 4.7, 2.9]}"#
+let nutrients = try! JSONDecoder().decode([String: [Double]].self, from: Data(nutritionJSON.utf8))
+func macros(_ basket: Basket) -> [Double]? {
+  guard !basket.isEmpty else { return nil }
+  var result = [0.0, 0, 0, 0]
+  for (food, n) in basket {
+    guard let row = nutrients[food.id] else { return nil }
+    let factor = food.unit == "ud" ? 0.5 : food.name.key == "aceite de oliva" ? 9.1 : 10
+    for i in 0..<4 { result[i] += row[i] * n * factor }
+  }
+  return result
+}
+func nutritionLabel(_ basket: Basket) -> String {
+  guard let m = macros(basket) else { return "Sin estimación nutricional" }
+  return String(format: "≈ %.0f kcal · P %.1f · HC %.1f · G %.1f g", m[0], m[1], m[2], m[3])
+}
+struct Preferences: Equatable {
+  var person = ""
+  var protein = ""
+  var lean = false
+  var mild = false
+  var cream = ""
+  func accepts(_ basket: Basket, _ names: String) -> Bool {
+    if mild
+      && names.range(
+        of:
+          #"\b(picant\w*|chiles?|chilis?|guindillas?|jalapenos?|cayena|aji|tabasco|sriracha|curry|wasabi|habanero|spicy|chipotle)\b"#,
+        options: .regularExpression) != nil
+    {
+      return false
+    }
+    if protein.isEmpty && !lean { return true }
+    guard let m = macros(basket) else { return false }
+    return (protein.isEmpty || (protein == "high" ? m[1] >= 20 : m[1] >= 10 && m[1] < 20))
+      && (!lean || m[3] <= 10)
+  }
+}
+extension Week {
+  func nextSlot(_ base: Int) -> Int {
+    var i = base
+    while meals[i] != nil { i += 14 }
+    return i
+  }
+  func menu(_ person: String, _ base: Int) -> Meal? {
+    meals.first { $0.key % 14 == base && ($0.value.person ?? "").key == person.key }?.value
+  }
+}
 struct Meal: Codable, Equatable {
   var dish: String
   var people: Int
   var ingredients: Basket? = nil
+  var person: String? = nil
 }
 typealias Basket = [Food: Double]
 func ingredient(_ name: String, _ amount: Double, _ unit: String = "kg") -> (Food, Double) {
   (Food(name: name, unit: unit), amount)
 }
 let recipes: [String: Basket] = [
+  "Lentejas con arroz": [ingredient("Lentejas", 0.08), ingredient("Arroz", 0.04)],
+  "Pollo con calabacín": [
+    ingredient("Pollo", 0.15), ingredient("Calabacín", 0.2), ingredient("Patata", 0.15),
+  ],
+  "Pasta con espinacas y pollo": [
+    ingredient("Pasta", 0.08), ingredient("Pollo", 0.1), ingredient("Espinacas", 0.08),
+  ],
   "Arroz con pollo": [
     ingredient("Arroz", 0.08), ingredient("Pollo", 0.15), ingredient("Tomate", 0.1),
   ],
@@ -185,14 +242,33 @@ extension Book {
     return old.map { $0.date < quote.date && quote.cents < $0.cents } ?? false
   }
 
-  func suggest(_ current: Week, people: Int, budget: Int, avoid: String, prefer: String) -> Week? {
+  func suggest(
+    _ current: Week, people: Int, budget: Int, avoid: String, prefer: String,
+    prefs: Preferences = Preferences()
+  ) -> Week? {
     let excluded = avoid.key.split(separator: ",").map { String($0).clean }.filter { !$0.isEmpty }
     let favorites = prefer.key.split(separator: ",").map { String($0).clean }.filter { !$0.isEmpty }
     var choices = [(Meal, Int, Bool)]()
-    for (title, basket) in dishes {
+    var available = dishes
+    let soup = "Crema de verduras " + prefs.cream
+    if !prefs.cream.isEmpty {
+      for (side, n) in [("Pollo", 0.12), ("Lentejas", prefs.protein == "medium" ? 0.05 : 0.08)] {
+        available[soup + " con " + side.lowercased()] = Dictionary(uniqueKeysWithValues: [
+          ingredient(soup, 0.2, "l"), ingredient(side, n),
+        ])
+      }
+    }
+    for (title, basket) in available {
       let names = title.key + " " + basket.keys.map { $0.name.key }.joined(separator: " ")
-      if excluded.contains(where: { names.contains($0) }) { continue }
-      let meal = Meal(dish: title, people: people, ingredients: basket)
+      let search =
+        names
+        + (title.hasPrefix(soup + " con ")
+          ? " leche queso apio patata zanahoria calabacin cebolla puerro" : "")
+      guard prefs.accepts(basket, names) else { continue }
+      if excluded.contains(where: { search.contains($0) }) { continue }
+      let meal = Meal(
+        dish: title, people: people, ingredients: basket,
+        person: prefs.person.clean.isEmpty ? nil : prefs.person.clean)
       var w = Week()
       w.plan(0, meal)
       let bill = Bill(w, self, "")
@@ -202,19 +278,22 @@ extension Book {
     }
     guard let cheapest = choices.map({ $0.1 }).min() else { return nil }
     var result = current
-    result.meals = [:]
+    result.meals = current.meals.filter { ($0.value.person ?? "").key != prefs.person.key }
     var remaining = budget - Bill(result, self, "").total
     for slot in 0..<14 {
-      let sorted = choices.sorted { a, b in
+      let creamNight = !prefs.cream.isEmpty && [3, 9].contains(slot)
+      let eligible = choices.filter { $0.0.dish.hasPrefix(soup + " con ") == creamNight }
+      guard !eligible.isEmpty else { return nil }
+      let sorted = eligible.sorted { a, b in
         func score(_ x: (Meal, Int, Bool)) -> Int {
           result.meals.values.filter { $0.dish == x.0.dish }.count * 4 + (x.2 ? 0 : 2)
-            + (result.meals[slot - 1]?.dish == x.0.dish ? 10 : 0)
+            + (result.menu(prefs.person, slot - 1)?.dish == x.0.dish ? 10 : 0)
         }
         return (score(a), a.1, a.0.dish) < (score(b), b.1, b.0.dish)
       }
       let pick =
         sorted.first { $0.1 + (13 - slot) * cheapest <= remaining } ?? sorted.min { $0.1 < $1.1 }!
-      result.plan(slot, pick.0)
+      result.plan(result.nextSlot(slot), pick.0)
       remaining -= pick.1
     }
     let bill = Bill(result, self, "")

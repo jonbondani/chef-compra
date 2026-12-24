@@ -16,8 +16,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Chef Compra
-        CFBundleShortVersionString: "1.2.0"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.3.0"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         NSCameraUsageDescription: Fotografiar tickets y etiquetas para leer precios.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

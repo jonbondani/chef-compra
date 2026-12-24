@@ -110,23 +110,16 @@ struct Planner: View {
       }
       ForEach(0..<7, id: \.self) { i in
         Section(days[i] + " · " + label(day(h.start, i))) {
-          ForEach(2 * i..<(2 * i + 2), id: \.self) { slot in
-            let m = h.week.meals[slot]
-            NavigationLink {
-              EditMeal(slot: slot, meal: m)
-            } label: {
-              HStack {
-                Image(systemName: slot % 2 == 0 ? "sun.max.fill" : "moon.fill").foregroundStyle(
-                  slot % 2 == 0 ? Color.orange : Color.indigo
-                ).frame(width: 38, height: 38).background(
-                  (slot % 2 == 0 ? Color.orange : Color.indigo).opacity(0.12),
-                  in: RoundedRectangle(cornerRadius: 13))
-                VStack(alignment: .leading) {
-                  small(slot % 2 == 0 ? "Comida" : "Cena")
-                  Text(m?.dish ?? "Elegir plato").font(.headline)
-                }
-                Spacer()
-                if let m { Label(String(m.people), systemImage: "person.2").font(.caption) }
+          ForEach(2 * i..<(2 * i + 2), id: \.self) { base in
+            ForEach(
+              ([base] + h.week.meals.keys.filter { $0 >= 14 && $0 % 14 == base }.sorted()),
+              id: \.self
+            ) { slot in
+              MealRow(slot: slot)
+            }
+            if h.week.meals[base] != nil {
+              NavigationLink(base % 2 == 0 ? "+ Otra comida" : "+ Otra cena") {
+                EditMeal(slot: h.week.nextSlot(base), meal: nil)
               }
             }
           }
@@ -135,31 +128,69 @@ struct Planner: View {
     }.navigationTitle("Menú semanal")
   }
 }
+private struct MealRow: View {
+  @Environment(Home.self) var h
+  let slot: Int
+  var body: some View {
+    let m = h.week.meals[slot]
+    NavigationLink {
+      EditMeal(slot: slot, meal: m)
+    } label: {
+      HStack {
+        Image(systemName: slot % 2 == 0 ? "sun.max.fill" : "moon.fill").foregroundStyle(
+          slot % 2 == 0 ? Color.orange : Color.indigo
+        ).frame(width: 38, height: 38).background(
+          (slot % 2 == 0 ? Color.orange : Color.indigo).opacity(0.12),
+          in: RoundedRectangle(cornerRadius: 13))
+        VStack(alignment: .leading) {
+          small(slot % 2 == 0 ? "Comida" : "Cena")
+          Text(m?.dish ?? "Elegir plato").font(.headline)
+          if let name = m?.person {
+            Label(name, systemImage: "person.fill").font(.caption).foregroundStyle(.tint)
+          }
+        }
+        Spacer()
+        if let m { Label(String(m.people), systemImage: "person.2").font(.caption) }
+      }
+    }
+  }
+}
 struct EditMeal: View {
   @Environment(Home.self) var h
   @Environment(\.dismiss) var dismiss
   let slot: Int
+  @State var person: String
   @State var dish: String
   @State var people: Int
   init(slot: Int, meal: Meal?) {
     self.slot = slot
+    _person = State(initialValue: meal?.person ?? "")
     _dish = State(initialValue: meal?.dish ?? "Arroz con pollo")
     _people = State(initialValue: meal?.people ?? 2)
   }
   var body: some View {
-    let recipe = h.book.dishes[dish] ?? [:]
+    let choices = h.book.dishes.merging(
+      h.week.meals[slot].map { [$0.dish: $0.ingredients ?? h.book.dishes[$0.dish] ?? [:]] } ?? [:]
+    ) { _, saved in saved }
+    let recipe = choices[dish] ?? [:]
     Form {
       Picker("Plato", selection: $dish) {
-        ForEach(h.book.dishes.keys.sorted(), id: \.self) { Text($0) }
+        ForEach(choices.keys.sorted(), id: \.self) { Text($0) }
       }
       Stepper("Personas · \(people)", value: $people, in: 1...30)
+      TextField("Para quién · vacío para todos", text: $person)
+      small("Por ración · " + nutritionLabel(recipe))
       Section("Ingredientes para \(people)") {
         ForEach(recipe.keys.sorted { $0.name < $1.name }) { f in
           LabeledContent(f.name, value: qty((recipe[f] ?? 0) * Double(people)) + " " + f.unit)
         }
       }
       Button("Guardar y actualizar compra") {
-        h.week.plan(slot, Meal(dish: dish, people: people, ingredients: recipe))
+        h.week.plan(
+          slot,
+          Meal(
+            dish: dish, people: people, ingredients: recipe,
+            person: person.clean.isEmpty ? nil : person.clean))
         for f in recipe.keys { h.lookup(f) }
         dismiss()
       }

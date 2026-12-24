@@ -27,5 +27,9 @@ for (const [, dish, body] of readFileSync(
     ([, name, n, unit = "kg"]) => [{ name, unit }, +n],
   ).flat();
 }
-if (Object.keys(recipes).length !== 9) throw Error("Revisar recetas de iOS");
+if (Object.keys(recipes).length !== 12) throw Error("Revisar recetas de iOS");
 writeFileSync("src/recipes.json", JSON.stringify(recipes));
+const nutrition = readFileSync("../ios/App/Model.swift", "utf8").match(
+  /nutritionJSON =\s*#"(.*)"#/,
+)[1];
+writeFileSync("src/nutrition.json", JSON.stringify(JSON.parse(nutrition)));

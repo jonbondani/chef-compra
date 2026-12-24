@@ -232,5 +232,33 @@
     "unit": "kg",
     "date": 819712270.3034859,
     "pack": 0.25
+  },
+  {
+    "store": "Carrefour",
+    "cents": 198,
+    "source": "Crema de verduras de la huerta Classic Carrefour sin gluten 500 ml. · Sin zona confirmada",
+    "ean": "8431876271362",
+    "pack": 0.5,
+    "name": "Crema de verduras Carrefour",
+    "unit": "l",
+    "date": 819801348.4175072
+  },
+  {
+    "store": "Dia",
+    "cents": 240,
+    "source": "Crema de verduras Dia Al Punto 500 ml",
+    "pack": 0.5,
+    "name": "Crema de verduras Dia",
+    "unit": "l",
+    "date": 819801348.4175091
+  },
+  {
+    "store": "Aldi",
+    "cents": 454,
+    "source": "Crema de verduras",
+    "pack": 0.35,
+    "name": "Crema de verduras Aldi",
+    "unit": "l",
+    "date": 819801348.4175098
   }
 ]

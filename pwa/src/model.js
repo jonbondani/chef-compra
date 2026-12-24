@@ -114,6 +114,28 @@ export function bill(w, prices, travel = 0, store = "") {
   }
   return best;
 }
+import nutrients from "./nutrition.json" with { type: "json" };
+export function macros(ingredients) {
+  if (!ingredients?.length) return null;
+  const totals = [0, 0, 0, 0];
+  for (const [f, n] of pairs(ingredients)) {
+    const row = nutrients[id(f)];
+    if (!row) return null;
+    const factor =
+      f.unit === "ud" ? 0.5 : norm(f.name) === "aceite de oliva" ? 9.1 : 10;
+    row.forEach((v, i) => (totals[i] += v * n * factor));
+  }
+  return totals;
+}
+export function nextSlot(meals, base) {
+  while (meals[base]) base += 14;
+  return base;
+}
+export function personalMeal(meals, base, person) {
+  return Object.entries(meals).find(
+    ([i, m]) => i % 14 === base && norm(m.person || "") === norm(person),
+  )?.[1];
+}
 export function generate(
   w,
   dishes,
@@ -123,7 +145,23 @@ export function generate(
   limit,
   avoid,
   prefer,
+  { person = "", protein = "", lean = false, mild = false, cream = "" } = {},
 ) {
+  person = person.trim();
+  const soup = "Crema de verduras " + cream;
+  dishes = { ...dishes };
+  if (cream)
+    for (const [name, n] of [
+      ["Pollo", 0.12],
+      ["Lentejas", protein === "medium" ? 0.05 : 0.08],
+    ]) {
+      dishes[soup + " con " + name.toLowerCase()] = [
+        { name: soup, unit: "l" },
+        0.2,
+        { name, unit: "kg" },
+        n,
+      ];
+    }
   const matches = (s, list) =>
     norm(list)
       .split(",")
@@ -137,19 +175,51 @@ export function generate(
           .join(" "),
     );
     if (
-      matches(text, avoid) ||
+      matches(
+        text +
+          (dish.startsWith(soup + " con ")
+            ? " leche queso apio patata zanahoria calabacin cebolla puerro"
+            : ""),
+        avoid,
+      ) ||
+      (mild &&
+        /\b(picant\w*|chiles?|chilis?|guindillas?|jalapenos?|cayena|aji|tabasco|sriracha|curry|wasabi|habanero|spicy|chipotle)\b/.test(
+          text,
+        )) ||
       pairs(ingredients).some(([f]) => !prices.has(id(f)))
     )
       return [];
-    return [{ dish, people, ingredients, favorite: matches(text, prefer) }];
+    const m = macros(ingredients);
+    if (
+      (protein &&
+        (!m || (protein === "high" ? m[1] < 20 : m[1] < 10 || m[1] >= 20))) ||
+      (lean && (!m || m[3] > 10))
+    )
+      return [];
+    return [
+      {
+        dish,
+        people,
+        ingredients,
+        ...(person ? { person } : {}),
+        favorite: matches(text, prefer),
+      },
+    ];
   });
-  let meals = {},
+  let meals = Object.fromEntries(
+      Object.entries(w.meals).filter(
+        ([, m]) => norm(m.person || "") !== norm(person),
+      ),
+    ),
     counts = {};
   for (let i = 0; i < 14; i++) {
+    const slot = nextSlot(meals, i);
+    const creamNight = !!cream && [3, 9].includes(i);
     const choices = options
+      .filter((m) => m.dish.startsWith(soup + " con ") === creamNight)
       .map(({ favorite, ...m }) => {
         let b = bill(
-          updateWeek(w, { meals: { ...meals, [i]: m } }),
+          updateWeek(w, { meals: { ...meals, [slot]: m } }),
           prices,
           travel,
         );
@@ -159,7 +229,7 @@ export function generate(
           score:
             (counts[m.dish] || 0) * 4 +
             (favorite ? 0 : 2) +
-            (meals[i - 1]?.dish === m.dish ? 10 : 0),
+            (personalMeal(meals, i - 1, person)?.dish === m.dish ? 10 : 0),
         };
       })
       .filter((x) => !x.b.missing && x.b.total <= limit);
@@ -171,7 +241,7 @@ export function generate(
         a.score - b.score ||
         a.b.total - b.b.total,
     )[0];
-    meals[i] = pick.m;
+    meals[slot] = pick.m;
     counts[pick.m.dish] = (counts[pick.m.dish] || 0) + 1;
   }
   return meals;

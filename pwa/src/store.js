@@ -32,6 +32,9 @@ const init = {
 };
 const storage = "chefCompra.v1";
 let data = JSON.parse(localStorage.getItem(storage) || "null") || init;
+for (const q of seed.filter((q) => q.name.startsWith("Crema de verduras "))) {
+  if (!data.prices.some((p) => p.name === q.name)) data.prices.push(q);
+}
 let ui = {
   date: monday(),
   reports: {},
@@ -108,6 +111,7 @@ function validWeek(w) {
     Object.values(w.meals).every(
       (m) =>
         typeof m?.dish === "string" &&
+        (m.person == null || typeof m.person === "string") &&
         Number.isInteger(m.people) &&
         m.people > 0 &&
         m.people <= 30 &&

@@ -78,6 +78,15 @@ func label(_ date: Date) -> String {
       book = Book(
         history: (try? JSONDecoder().decode([Quote].self, from: Data(contentsOf: url))) ?? [])
     }
+    if !damaged, let url = Bundle.main.url(forResource: "Prices", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let seed = try? JSONDecoder().decode([Quote].self, from: data)
+    {
+      for q in seed
+      where q.name.hasPrefix("Crema de verduras ")
+        && !book.history.contains(where: { $0.name == q.name })
+      { book.history.append(q) }
+    }
   }
   var fetching: Task<[Quote], Error>?
   var stale = Set<Food>()
@@ -709,6 +718,8 @@ struct AboutChef: View {
         syncLabel("Mis dispositivos", profileSync, !h.privateCode.isEmpty, h.profileState)
       }
       Section("Historial de novedades") {
+        Text("1.3.0 · 24 dic 2026").bold()
+        small("Menús por persona, estimaciones nutricionales y cremas preparadas.")
         Text("1.2.0 · 24 dic 2026").bold()
         small("Inicio ilustrado, accesos rápidos, navegación renovada y modo oscuro.")
         Text("1.1.0 · 24 dic 2026").bold()
