@@ -1,0 +1,42 @@
+name: Prueba temporal (no fusionar)
+on:
+  push:
+    branches: [tickets-drogueria]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas del modelo
+        working-directory: ios
+        run: swiftc App/Model.swift Tests/main.swift -o /tmp/chef-check && /tmp/chef-check
+      - name: Compilar la app
+        run: |
+          xcodebuild -project ios/ChefCompra.xcodeproj -target ChefCompra -sdk iphonesimulator \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO build
+  catalogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install supermercapy==0.1.0
+      - name: Consultar droguería y charcutería sin publicar
+        env:
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          from supermercados_mcp.ios import quotes, CHARCUTERIA, DROGUERIA
+          for seccion, items in (("Charcutería", CHARCUTERIA), ("Droguería", DROGUERIA)):
+              for name, unit in sorted(items):
+                  rows = quotes(name, unit, "29602")
+                  print(f"{seccion}\t{name}\t{unit}\t{len(rows)}")
+                  for r in rows:
+                      print(f"\t{r['store']}\t{r['cents']/100:.2f} €/{unit}\t{r.get('pack','')}\t{r['source']}")
+          PY

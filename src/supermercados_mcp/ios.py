@@ -10,6 +10,19 @@ import unicodedata
 from . import tiendas
 
 
+CHARCUTERIA = {
+    ('Jamón cocido', 'kg'), ('Pechuga de pavo', 'kg'), ('Jamón serrano', 'kg'),
+    ('Chorizo', 'kg'), ('Salchichón', 'kg'), ('Lomo embuchado', 'kg'),
+    ('Bacon', 'kg'), ('Mortadela', 'kg'), ('Fuet', 'kg'),
+}
+DROGUERIA = {
+    ('Papel higiénico', 'ud'), ('Papel de cocina', 'ud'), ('Bolsas de basura', 'ud'),
+    ('Detergente', 'l'), ('Suavizante', 'l'), ('Lavavajillas', 'l'), ('Lejía', 'l'),
+    ('Friegasuelos', 'l'), ('Limpiador multiusos', 'l'), ('Gel de ducha', 'l'),
+    ('Champú', 'l'), ('Pasta de dientes', 'l'), ('Desodorante', 'l'),
+}
+
+
 def words(s):
     return re.findall(r'[a-z0-9]+', unicodedata.normalize('NFD', s.lower()).encode('ascii', 'ignore').decode())
 
@@ -132,7 +145,7 @@ if __name__ == '__main__':
         ('Merluza', 'kg'), ('Avena', 'kg'), ('Mantequilla', 'kg'),
         ('Café molido', 'kg'), ('Aceite de oliva', 'l'), ('Yogur natural', 'kg'),
         ('Harina', 'kg'), ('Azúcar', 'kg'), ('Garbanzos', 'kg'), ('Atún', 'kg'),
-    }
+    } | CHARCUTERIA | DROGUERIA
     rows = []
     for name, unit in sorted(products):
         for row in quotes(name, unit, "28001"):

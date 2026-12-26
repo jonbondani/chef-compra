@@ -66,6 +66,9 @@ import {
   personalMeal,
   nextSlot,
   norm,
+  detectShop,
+  parseTicket,
+  ticketSummary,
 } from "./model";
 import {
   useShop,
@@ -80,6 +83,7 @@ import {
   lookup,
   catalog,
   record,
+  recordMany,
   tick,
   resolve,
 } from "./store";
@@ -756,7 +760,10 @@ function Record({ s, initial }) {
     [status, T] = useState(""),
     [name, N] = useState(initial?.name || ""),
     [unit, U] = useState(initial?.unit || "kg"),
-    [store, S] = useState(shops[0]),
+    [store, S] = useState(""),
+    [chosen, C] = useState(false),
+    [ticket, X] = useState(null),
+    [result, Y] = useState(""),
     [date, D] = useState(iso(new Date())),
     [price, P] = useState(""),
     [n, V] = useState("1"),
@@ -771,18 +778,87 @@ function Record({ s, initial }) {
     try {
       let lines = await recognize(file);
       R(lines);
-      let shop = shops.find((x) =>
-        lines.some((l) => norm(l).includes(norm(x))),
+      Y("");
+      let shop = detectShop(lines),
+        parsed = parseTicket(lines);
+      X(
+        parsed.items.length
+          ? {
+              ...parsed,
+              items: parsed.items.map((it) => ({
+                ...it,
+                price: it.cents
+                  ? (it.cents / 100).toFixed(2).replace(".", ",")
+                  : "",
+                on: it.cents > 0,
+              })),
+            }
+          : null,
       );
-      if (shop) S(shop);
+      if (shop && !chosen) S(shop);
       T(
-        lines.length
-          ? "Elige una línea y revisa los datos."
-          : "No se detectó texto. Prueba otra foto.",
+        !lines.length
+          ? "No se detectó texto. Prueba otra foto."
+          : (parsed.items.length
+              ? parsed.items.length +
+                " precios detectados. Revisa los marcados en naranja e importa."
+              : "No se detectaron precios. Elige una línea y revisa los datos.") +
+              (shop && chosen && shop !== store
+                ? " El ticket parece de " +
+                  shop +
+                  "; se mantiene " +
+                  store +
+                  "."
+                : !shop && !chosen
+                  ? " No se reconoció el comercio: elígelo antes de guardar."
+                  : ""),
       );
     } catch {
       T("No se pudo leer. Prueba otra imagen o escribe el precio.");
     }
+  }
+  function setItem(i, patch) {
+    X({
+      ...ticket,
+      items: ticket.items.map((it, j) => (i === j ? { ...it, ...patch } : it)),
+    });
+  }
+  function importTicket() {
+    let time = new Date(date + "T12:00:00").getTime() / 1000 - 978307200,
+      picked = ticket.items
+        .map((it) => ({ ...it, cents: Math.round(decimal(it.price) * 100) }))
+        .filter(
+          (it) => it.on && it.name.trim() && it.cents > 0 && it.cents <= 1e7,
+        );
+    let sum = ticketSummary(picked, store, [...s.profile.history, ...s.prices]);
+    recordMany(
+      picked.map((it) => ({
+        name: it.name.trim(),
+        unit: it.unit,
+        store,
+        cents: it.cents,
+        source: "Usuario · ticket",
+        date: date === iso(new Date()) ? now() : time,
+      })),
+    );
+    let changed = sum.up + sum.down;
+    Y(
+      [
+        "Importados " +
+          picked.length +
+          " de " +
+          ticket.items.length +
+          " precios en " +
+          store,
+        sum.fresh + " nuevos",
+        changed +
+          " actualizados" +
+          (changed ? " (" + sum.down + " bajan, " + sum.up + " suben)" : ""),
+        sum.same + " mantenidos",
+        ticket.items.length - picked.length + " sin importar",
+      ].join(" · ") + ".",
+    );
+    X(null);
   }
   function select(l) {
     let match = [...l.matchAll(/\d+[.,]\d{2}(?!\d)/g)].pop();
@@ -835,6 +911,65 @@ function Record({ s, initial }) {
         {status ||
           "Las fotos se leen en tu dispositivo. También puedes registrar el precio a mano."}
       </small>
+      {result && <p className="notice">{result}</p>}
+      {ticket && (
+        <div className="ticket">
+          <small>
+            {ticket.total != null
+              ? ticket.matches
+                ? "La suma leída coincide con el total del ticket (" +
+                  money(ticket.total) +
+                  ")."
+                : "La suma leída (" +
+                  money(ticket.sum) +
+                  ") no coincide con el total del ticket (" +
+                  money(ticket.total) +
+                  "). Revisa los importes."
+              : "No se leyó el total del ticket: revisa los importes antes de importar."}
+          </small>
+          {ticket.items.map((it, i) => (
+            <div
+              className={"line" + (it.review || !it.price ? " review" : "")}
+              key={i}
+            >
+              <input
+                type="checkbox"
+                aria-label={"Importar " + it.name}
+                checked={it.on}
+                onChange={(e) => setItem(i, { on: e.target.checked })}
+              />
+              <input
+                aria-label="Producto"
+                value={it.name}
+                onChange={(e) => setItem(i, { name: e.target.value })}
+              />
+              <input
+                aria-label={"Precio por " + it.unit}
+                inputMode="decimal"
+                value={it.price}
+                placeholder="€"
+                onChange={(e) =>
+                  setItem(i, { price: e.target.value, on: true })
+                }
+              />
+              <span>/{it.unit}</span>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="primary"
+            onClick={importTicket}
+            disabled={
+              !store ||
+              !ticket.items.some((it) => it.on && decimal(it.price) > 0)
+            }
+          >
+            Importar{" "}
+            {ticket.items.filter((it) => it.on && decimal(it.price) > 0).length}{" "}
+            precios
+          </button>
+        </div>
+      )}
       {rows.length > 0 && (
         <div className="ocr">
           {rows.map((r, i) => (
@@ -847,7 +982,16 @@ function Record({ s, initial }) {
       <div className="cols">
         <label>
           Comercio
-          <select value={store} onChange={(e) => S(e.target.value)}>
+          <select
+            value={store}
+            onChange={(e) => {
+              S(e.target.value);
+              C(true);
+            }}
+          >
+            <option value="" disabled>
+              Elige comercio
+            </option>
             {shops.map((x) => (
               <option key={x}>{x}</option>
             ))}
@@ -894,7 +1038,10 @@ function Record({ s, initial }) {
       <button
         className="primary"
         disabled={
-          !name.trim() || !valid(decimal(n)) || !(cents > 0 && cents <= 1e7)
+          !store ||
+          !name.trim() ||
+          !valid(decimal(n)) ||
+          !(cents > 0 && cents <= 1e7)
         }
       >
         Guardar precio{" "}

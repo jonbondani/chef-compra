@@ -403,3 +403,173 @@ extension Book {
     }.sorted { $0.spread > $1.spread }
   }
 }
+
+// MARK: - Tickets
+
+struct TicketItem: Identifiable, Equatable {
+  let id = UUID()
+  var name: String
+  var unit = "ud"
+  var amount = 1.0
+  var total: Int?
+  var cents: Int?
+  var review = false
+  var price = ""
+  var on = false
+}
+struct Ticket: Equatable {
+  var items = [TicketItem]()
+  var discount = 0
+  var total: Int?
+  var sum = 0
+  var matches: Bool { total != nil && total == sum }
+}
+struct TicketSummary: Equatable {
+  var fresh = 0
+  var up = 0
+  var down = 0
+  var same = 0
+}
+private struct Found {
+  var groups: [String]
+  var range: Range<String.Index>
+}
+private func find(_ s: String, _ pattern: String) -> Found? {
+  guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+    let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
+    let whole = Range(m.range, in: s)
+  else { return nil }
+  let groups = (0..<m.numberOfRanges).map { i in
+    Range(m.range(at: i), in: s).map { String(s[$0]) } ?? ""
+  }
+  return Found(groups: groups, range: whole)
+}
+private func strip(_ s: String, _ pattern: String) -> String {
+  guard let f = find(s, pattern) else { return s }
+  return s.replacingCharacters(in: f.range, with: "")
+}
+private func euros(_ s: String) -> Int {
+  Int(((Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0) * 100).rounded())
+}
+
+func detectShop(_ lines: [String]) -> String? {
+  for l in lines {
+    let k = l.key
+    let words = k.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    let compact = String(k.filter(\.isLetter))
+    if let s = shops.first(where: { words.contains($0.key) || compact == $0.key }) { return s }
+  }
+  return nil
+}
+
+func parseTicket(_ lines: [String]) -> Ticket {
+  struct Rule {
+    var kg: Bool
+    var amount: Double
+    var cents: Int?
+  }
+  var t = Ticket()
+  var names = [(String, Rule?)]()
+  var prices = [Int]()
+  var pending: Rule?
+  func add(_ name: String, _ cents: Int?, _ rule: Rule?) {
+    var it = TicketItem(name: name, total: cents, cents: cents)
+    if let rule, rule.kg {
+      it.unit = "kg"
+      it.amount = rule.amount
+      it.cents = rule.cents ?? cents.map { Int((Double($0) / rule.amount).rounded()) }
+      it.review =
+        rule.cents == nil
+        || cents.map { abs(rule.amount * Double(rule.cents!) - Double($0)) > 2 } ?? false
+    } else if let rule {
+      it.amount = rule.amount
+      it.cents = rule.cents
+      if let cents, let c = rule.cents, abs(rule.amount * Double(c) - Double(cents)) > 1 {
+        it.review = true
+        it.cents = Int((Double(cents) / rule.amount).rounded())
+      }
+    } else {
+      it.review = cents == nil
+    }
+    t.items.append(it)
+  }
+  for raw in lines {
+    let l = raw.clean
+    let k = l.key
+    if let w = find(l, #"(\d+[.,]\d+)\s*kg\s*[x×]\s*([\d.,]*)"#) {
+      pending = Rule(
+        kg: true, amount: Double(w.groups[1].replacingOccurrences(of: ",", with: ".")) ?? 1,
+        cents: find(w.groups[2], #"^\d+[.,]\d{2}$"#) != nil ? euros(w.groups[2]) : nil)
+      continue
+    }
+    if let m = find(
+      l, #"^(?:[^\d\s]{1,2}\s+)?\W*(\d{1,2})\s*[x×]\s*(\d+[.,]\d{2})(?!\d)\s*(?:€|e)?\s*$"#)
+    {
+      pending = Rule(kg: false, amount: Double(m.groups[1]) ?? 1, cents: euros(m.groups[2]))
+      continue
+    }
+    let p = find(l, #"(-?\d+[.,]\d{2})(?!\d)\s*(?:€|e|eur)?\s*[a-z0-9]{0,2}\s*$"#)
+    if find(k, #"\b(desc|dto|descuento)\b"#) != nil {
+      if let p { t.discount -= abs(euros(p.groups[1])) }
+      continue
+    }
+    if find(
+      k,
+      #"\b(total|pagar|pagr|iva|base|entregado|cambio|tarjeta|efectivo|contactless|subtotal|importe|horario|avenida|cif|nif|factura|operacion)\b"#
+    ) != nil {
+      if let p, find(k, #"\b(total|pagar)\b"#) != nil { t.total = euros(p.groups[1]) }
+      continue
+    }
+    let broken = p == nil && find(l, #"€|\d[.,]\d"#) != nil
+    var label = p.map { String(l[..<$0.range.lowerBound]) } ?? l
+    if broken { label = strip(label, #"\s+\d[\d.,]*\s*(?:€|e)?[\p{L}\d]*\s*\d?\s*$"#) }
+    label = strip(strip(label, #"^(?:\S(?:\s+|$))+"#), #"^[^\p{L}]+"#).clean
+    if label.filter(\.isLetter).count >= 3 {
+      if let p {
+        add(label, euros(p.groups[1]), pending)
+      } else if broken {
+        add(label, nil, pending)
+      } else if !prices.isEmpty {
+        add(label, prices.removeFirst(), pending)
+      } else {
+        names.append((label, pending))
+        pending = nil
+        continue
+      }
+      pending = nil
+    } else if let p {
+      if let last = names.popLast() {
+        add(last.0, euros(p.groups[1]), last.1)
+      } else {
+        prices.append(euros(p.groups[1]))
+      }
+    }
+  }
+  t.sum =
+    t.items.reduce(0) { $0 + ($1.total ?? Int(($1.amount * Double($1.cents ?? 0)).rounded())) }
+    + t.discount
+  return t
+}
+
+extension Book {
+  func ticketSummary(_ items: [TicketItem], _ store: String) -> TicketSummary {
+    var s = TicketSummary()
+    for it in items {
+      let food = Food(name: it.name, unit: it.unit)
+      let old = history.filter { $0.food == food && $0.store == store && $0.cents > 0 }
+        .max { $0.date < $1.date }
+      guard let old, let cents = it.cents else {
+        s.fresh += 1
+        continue
+      }
+      if old.cents == cents {
+        s.same += 1
+      } else if cents > old.cents {
+        s.up += 1
+      } else {
+        s.down += 1
+      }
+    }
+    return s
+  }
+}

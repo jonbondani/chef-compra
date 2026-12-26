@@ -95,3 +95,49 @@ for i in 0..<14 {
   precondition(m[1] >= 20 && m[3] <= 10)
 }
 print("OK · menú personal, cremas y nutrición")
+let aldi = try String(contentsOfFile: "../pwa/tests/fixtures/ticket-aldi-ocr.txt", encoding: .utf8)
+  .split(separator: "\n").map { String($0).clean }.filter { !$0.isEmpty }
+precondition(detectShop(aldi) == "Aldi")
+precondition(detectShop(["A L D I", "Gracias, buen dia"]) == "Aldi")
+precondition(detectShop(["Merca media", "comedia"]) == nil)
+precondition(detectShop(["DIA RETAIL ESPAÑA"]) == "Dia")
+let scanned = parseTicket(aldi)
+precondition(scanned.items.count == 20)
+let byName = Dictionary(scanned.items.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+precondition(byName["MANDARINA GRANEL"]?.unit == "kg" && byName["MANDARINA GRANEL"]?.cents == 225)
+precondition(byName["BANANA"]?.cents == 135)
+precondition(byName["QUESO COTTAGE MARGUIZ0"]?.cents == 199)
+precondition(byName["ECO LECHE SEMI SIN LAC"]?.cents == 139)
+precondition(byName["MEJILLON NATURAL 14 18"]?.cents == 199 && byName["MEJILLON NATURAL 14 18"]!.review)
+precondition(byName["PISTACHOS TOSTADO 2006"]!.review && byName["HUEVOS M GALLINAS SUEL"]!.review)
+precondition(scanned.discount == -50)
+let clean = parseTicket([
+  "A L D I", "0,766 kg x 2,25 €/kg", "MANDARINA GRANEL 1,72 € 2", "Desc. -0,50 €",
+  "1,482 kg x 1,35 €/kg", "BANANA 2,00 € 2", "2 x 1,99 €", "QUESO COTTAGE MARGUI20 3,98 € 2",
+  "PORCIONES DE SALMON SI 7,89 € 3", "2 x 1,99 €", "MEJILLON NATURAL 14 18 3,98 € 3",
+  "ECO LECHE SEMI SIN LAC 1,39 € 2", "A PAGAR 20,46 €",
+])
+precondition(clean.items.count == 6 && clean.items.allSatisfy { !$0.review })
+precondition(clean.total == 2046 && clean.matches)
+let split = parseTicket([
+  "ALDI", "Lu-Do: 09:00", "CALDO DE POLLO", "0,69 € 3", "2 x 1,99 €", "MEJILLON NATURAL",
+  "3,98 € 3",
+])
+precondition(split.items.map(\.name) == ["CALDO DE POLLO", "MEJILLON NATURAL"])
+precondition(split.items.map(\.cents) == [69, 199] && split.items[1].amount == 2)
+let weight = parseTicket(["i 0,766 kg x 2,725 €/kg", "MANDARINA GRANEL 1,72 € 2"])
+precondition(weight.items.count == 1 && weight.items[0].unit == "kg")
+precondition(weight.items[0].cents == 225 && weight.items[0].review)
+var bought = Book()
+bought.history = [
+  Quote(store: "Aldi", cents: 69, source: "Usuario · ticket", name: "Caldo de pollo", unit: "ud"),
+  Quote(store: "Aldi", cents: 129, source: "Usuario · ticket", name: "Banana", unit: "kg"),
+  Quote(store: "Dia", cents: 135, source: "Usuario · ticket", name: "Banana", unit: "kg"),
+]
+precondition(
+  bought.ticketSummary(
+    [
+      TicketItem(name: "CALDO DE POLLO", cents: 69), TicketItem(name: "BANANA", unit: "kg", cents: 135),
+      TicketItem(name: "SALMON", cents: 789),
+    ], "Aldi") == TicketSummary(fresh: 1, up: 1, down: 0, same: 1))
+print("OK · tickets: comercio, líneas, pesos, total y resumen")

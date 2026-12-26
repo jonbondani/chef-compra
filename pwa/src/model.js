@@ -323,3 +323,132 @@ export function analytics(history, prices) {
   }
   return rows.sort((a, b) => b.spread - a.spread);
 }
+const words = (s) =>
+  norm(s)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+export function detectShop(lines) {
+  for (const l of lines) {
+    const t = words(l),
+      compact = norm(l).replace(/[^a-z]/g, "");
+    const s = shops.find((x) => t.includes(norm(x)) || compact === norm(x));
+    if (s) return s;
+  }
+  return null;
+}
+const money = (s) => Math.round(Number(s.replace(",", ".")) * 100);
+const skip =
+  /\b(total|pagar|pagr|iva|base|entregado|cambio|tarjeta|efectivo|contactless|subtotal|importe|horario|avenida|cif|nif|factura|operacion)\b/;
+export function parseTicket(lines) {
+  let items = [],
+    names = [],
+    prices = [],
+    pending = null,
+    discount = 0,
+    total = null;
+  const add = (name, cents, rule) => {
+    let it = {
+      name,
+      unit: "ud",
+      amount: 1,
+      total: cents,
+      cents,
+      review: false,
+    };
+    if (rule?.unit === "kg") {
+      it.unit = "kg";
+      it.amount = rule.amount;
+      it.cents =
+        rule.cents ?? (cents != null ? Math.round(cents / rule.amount) : null);
+      it.review =
+        rule.cents == null ||
+        (cents != null && Math.abs(rule.amount * rule.cents - cents) > 2);
+    } else if (rule) {
+      Object.assign(it, { amount: rule.amount, cents: rule.cents });
+      if (cents != null && Math.abs(rule.amount * rule.cents - cents) > 1) {
+        it.review = true;
+        it.cents = Math.round(cents / rule.amount);
+      }
+    } else it.review = cents == null;
+    items.push(it);
+  };
+  for (const raw of lines) {
+    const l = raw.trim(),
+      n = norm(l);
+    const w = n.match(/(\d+[.,]\d+)\s*kg\s*[x×]\s*([\d.,]*)/);
+    if (w) {
+      pending = {
+        unit: "kg",
+        amount: Number(w[1].replace(",", ".")),
+        cents: /^\d+[.,]\d{2}$/.test(w[2]) ? money(w[2]) : null,
+      };
+      continue;
+    }
+    const m = n.match(
+      /^(?:[^\d\s]{1,2}\s+)?\W*(\d{1,2})\s*[x×]\s*(\d+[.,]\d{2})(?!\d)\s*(?:€|e)?\s*$/,
+    );
+    if (m) {
+      pending = { unit: "ud", amount: Number(m[1]), cents: money(m[2]) };
+      continue;
+    }
+    const p = n.match(
+      /(-?\d+[.,]\d{2})(?!\d)\s*(?:€|e|eur)?\s*[a-z0-9]{0,2}\s*$/,
+    );
+    if (/\b(desc|dto|descuento)\b/.test(n)) {
+      if (p) discount -= Math.abs(money(p[1]));
+      continue;
+    }
+    if (skip.test(n)) {
+      if (p && /\b(total|pagar)\b/.test(n)) total = money(p[1]);
+      continue;
+    }
+    const broken = !p && /€|\d[.,]\d/.test(l);
+    let label = p ? l.slice(0, p.index) : l;
+    if (broken)
+      label = label.replace(/\s+\d[\d.,]*\s*(?:€|e)?[\p{L}\d]*\s*\d?\s*$/u, "");
+    label = label
+      .replace(/^(?:\S(?:\s+|$))+/, "")
+      .replace(/^[^\p{L}]+/u, "")
+      .trim();
+    const letters = (label.match(/\p{L}/gu) || []).length;
+    if (letters >= 3) {
+      if (p) add(label, money(p[1]), pending);
+      else if (broken) add(label, null, pending);
+      else if (prices.length) add(label, prices.shift(), pending);
+      else {
+        names.push({ label, rule: pending });
+        pending = null;
+        continue;
+      }
+      pending = null;
+    } else if (p) {
+      const last = names.pop();
+      if (last) add(last.label, money(p[1]), last.rule);
+      else prices.push(money(p[1]));
+    }
+  }
+  const sum =
+    items.reduce(
+      (a, it) => a + (it.total ?? Math.round(it.amount * (it.cents || 0))),
+      0,
+    ) + discount;
+  return {
+    items,
+    discount,
+    total,
+    sum,
+    matches: total != null && total === sum,
+  };
+}
+export function ticketSummary(items, store, history) {
+  const latest = indexPrices(history, true);
+  let summary = { fresh: 0, up: 0, down: 0, same: 0 };
+  for (const it of items) {
+    const old = latest.get(id(it))?.[store];
+    if (!old) summary.fresh++;
+    else if (old.cents === it.cents) summary.same++;
+    else if (it.cents > old.cents) summary.up++;
+    else summary.down++;
+  }
+  return summary;
+}

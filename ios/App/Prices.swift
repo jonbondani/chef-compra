@@ -163,7 +163,11 @@ struct Record: View {
   @Environment(\.dismiss) var dismiss
   @State var name: String
   @State var unit: String
-  @State var store = shops[0]
+  @State var store = ""
+  @State var chosen = false
+  @State var ticket: Ticket?
+  @State var items = [TicketItem]()
+  @State var result = ""
   @State var packaged = false
   @State var amount = "1"
   @State var price = ""
@@ -189,10 +193,54 @@ struct Record: View {
       return
     }
     lines = rows
-    if let match = shops.first(where: { s in rows.contains { $0.key.contains(s.key) } }) {
-      store = match
+    result = ""
+    let shop = detectShop(rows)
+    let parsed = parseTicket(rows)
+    ticket = parsed.items.isEmpty ? nil : parsed
+    items = parsed.items.map { it in
+      var it = it
+      it.price = it.cents.map { String(format: "%.2f", Double($0) / 100) } ?? ""
+      it.price = it.price.replacingOccurrences(of: ".", with: ",")
+      it.on = (it.cents ?? 0) > 0
+      return it
     }
-    status = "Toca un texto o importe para rellenar la ficha. Revisa antes de guardar."
+    if let shop, !chosen { store = shop }
+    status =
+      (parsed.items.isEmpty
+        ? "No se detectaron precios. Toca un texto o importe para rellenar la ficha."
+        : "\(parsed.items.count) precios detectados. Revisa los marcados en naranja e importa.")
+    if let shop, chosen, shop != store {
+      status += " El ticket parece de \(shop); se mantiene \(store)."
+    } else if shop == nil, !chosen {
+      status += " No se reconoció el comercio: elígelo antes de guardar."
+    }
+  }
+  var importable: [TicketItem] {
+    items.compactMap { it in
+      guard it.on, !it.name.clean.isEmpty, let p = it.price.number else { return nil }
+      var it = it
+      it.name = it.name.clean
+      it.cents = Int((p * 100).rounded())
+      return it
+    }
+  }
+  func importTicket() {
+    let picked = importable
+    let sum = h.book.ticketSummary(picked, store)
+    for it in picked {
+      h.save(
+        Quote(
+          store: store, cents: it.cents!, source: "Usuario · ticket", date: date, name: it.name,
+          unit: it.unit))
+    }
+    let changed = sum.up + sum.down
+    result =
+      "Importados \(picked.count) de \(items.count) precios en \(store) · \(sum.fresh) nuevos · "
+      + "\(changed) actualizados"
+      + (changed > 0 ? " (\(sum.down) bajan, \(sum.up) suben)" : "")
+      + " · \(sum.same) mantenidos · \(items.count - picked.count) sin importar."
+    items = []
+    ticket = nil
   }
   func select(_ row: String) {
     if let r = row.range(
@@ -217,9 +265,49 @@ struct Record: View {
             Button("Hacer foto", systemImage: "camera") { camera = true }
           }
           if !status.isEmpty { small(status) }
+          if !result.isEmpty { Text(result).bold() }
+        }
+        if let ticket, !items.isEmpty {
+          Section("Precios del ticket") {
+            small(
+              ticket.total.map { total in
+                ticket.matches
+                  ? "La suma leída coincide con el total del ticket (\(money(total)))."
+                  : "La suma leída (\(money(ticket.sum))) no coincide con el total del ticket (\(money(total))). Revisa los importes."
+              } ?? "No se leyó el total del ticket: revisa los importes antes de importar.")
+            ForEach($items) { $it in
+              HStack {
+                Button {
+                  it.on.toggle()
+                } label: {
+                  Image(systemName: it.on ? "checkmark.circle.fill" : "circle")
+                }.buttonStyle(.plain).accessibilityLabel("Importar \(it.name)")
+                TextField("Producto", text: $it.name)
+                TextField("€", text: $it.price).keyboardType(.decimalPad)
+                  .multilineTextAlignment(.trailing).frame(width: 70)
+                  .onChange(of: it.price) { if it.price.number != nil { it.on = true } }
+                Text("/" + it.unit).foregroundStyle(.secondary)
+              }
+              .listRowBackground(
+                it.review || it.price.number == nil ? Color.orange.opacity(0.18) : nil)
+            }
+            Button("Importar \(importable.count) precios", action: importTicket)
+              .bold().disabled(store.isEmpty || importable.isEmpty)
+          }
         }
         Section("Revisar precio") {
-          Picker("Comercio", selection: $store) { ForEach(shops, id: \.self) { Text($0) } }
+          Picker(
+            "Comercio",
+            selection: Binding(
+              get: { store },
+              set: {
+                store = $0
+                chosen = true
+              })
+          ) {
+            Text("Elige comercio").tag("")
+            ForEach(shops, id: \.self) { Text($0).tag($0) }
+          }
           DatePicker("Fecha", selection: $date, in: ...Date(), displayedComponents: .date)
           TextField("Producto", text: $name)
           Menu("Usar producto del catálogo") {
@@ -260,7 +348,7 @@ struct Record: View {
               price = ""
               amount = "1"
             }
-          }.disabled(cents == nil || name.clean.isEmpty)
+          }.disabled(cents == nil || name.clean.isEmpty || store.isEmpty)
         }
         if !lines.isEmpty {
           Section("Texto detectado") {
