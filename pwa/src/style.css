@@ -446,6 +446,20 @@ video {
   background: var(--paper);
   padding: 8px;
 }
+.ticket {
+  display: grid;
+  gap: 6px;
+}
+.ticket .line {
+  display: grid;
+  grid-template-columns: auto 1fr 5.5em auto;
+  gap: 6px;
+  align-items: center;
+}
+.ticket .line.review input:not([type="checkbox"]) {
+  border-color: #c96f12;
+  background: #fff0d6;
+}
 .ocr button {
   display: block;
   text-align: left;

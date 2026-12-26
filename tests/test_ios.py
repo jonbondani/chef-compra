@@ -88,3 +88,13 @@ class Prices(unittest.TestCase):
         result = live("Pan","kg","28001")
         self.assertEqual(search.call_args.args[1], ["lidl"])
         self.assertEqual(result["status"],{"Lidl":"ok","Carrefour":"blocked"})
+
+
+class Drogueria(unittest.TestCase):
+    @patch("supermercados_mcp.ios.tiendas.buscar")
+    def test_papel_higienico_sin_toallitas(self, search):
+        search.return_value = {"dia": {"productos": [
+            {"nombre": "Papel higiénico húmedo Dia 80 unidades", "precio_por_unidad": "0.02 €/ud"},
+            {"nombre": "Papel higiénico doble capa Dia 12 rollos", "precio_por_unidad": "0.20 €/ud"},
+        ]}}
+        self.assertEqual([q["cents"] for q in quotes("Papel higiénico", "ud")], [20])
