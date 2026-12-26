@@ -10,6 +10,17 @@ import unicodedata
 from . import tiendas
 
 
+CHARCUTERIA = {
+    ('Jamón cocido', 'kg'), ('Pechuga de pavo', 'kg'), ('Chorizo', 'kg'),
+    ('Salchichón', 'kg'), ('Lomo embuchado', 'kg'), ('Bacon', 'kg'), ('Fuet', 'kg'),
+}
+DROGUERIA = {
+    ('Papel higiénico', 'ud'), ('Papel de cocina', 'ud'), ('Bolsas de basura', 'ud'),
+    ('Lavavajillas', 'l'), ('Lejía', 'l'), ('Friegasuelos', 'l'), ('Limpiador multiusos', 'l'),
+    ('Gel de ducha', 'l'), ('Champú', 'l'), ('Pasta de dientes', 'l'), ('Desodorante', 'l'),
+}
+
+
 def words(s):
     return re.findall(r'[a-z0-9]+', unicodedata.normalize('NFD', s.lower()).encode('ascii', 'ignore').decode())
 
@@ -42,7 +53,7 @@ def search(name, unit, cp, lidl_plus=False):
         candidates = []
         for p in page.get('productos', []):
             title = p.get('nombre', '')
-            exclude = {'frito','frita','cocidas','curry','desecado','picos','untar','tarrina','picada','salsa','zumo','polvo','concentrado','triturado','relleno'}
+            exclude = {'frito','frita','cocidas','curry','desecado','picos','untar','tarrina','picada','salsa','zumo','polvo','concentrado','triturado','relleno','humedo','humedas'}
             if exclude.intersection(words(title)) - set(words(name)):
                 continue
             query = words(name)
@@ -132,7 +143,7 @@ if __name__ == '__main__':
         ('Merluza', 'kg'), ('Avena', 'kg'), ('Mantequilla', 'kg'),
         ('Café molido', 'kg'), ('Aceite de oliva', 'l'), ('Yogur natural', 'kg'),
         ('Harina', 'kg'), ('Azúcar', 'kg'), ('Garbanzos', 'kg'), ('Atún', 'kg'),
-    }
+    } | CHARCUTERIA | DROGUERIA
     rows = []
     for name, unit in sorted(products):
         for row in quotes(name, unit, "28001"):

@@ -187,6 +187,7 @@ function append(rows, manual = false) {
   else if (list !== data.prices) save({ prices: list.slice(-4000) });
 }
 export const record = (q) => append([q], true);
+export const recordMany = (rows) => append(rows, true);
 export async function catalog() {
   try {
     const r = await fetch("./prices.php");
