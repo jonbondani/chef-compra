@@ -11,15 +11,13 @@ from . import tiendas
 
 
 CHARCUTERIA = {
-    ('Jamón cocido', 'kg'), ('Pechuga de pavo', 'kg'), ('Jamón serrano', 'kg'),
-    ('Chorizo', 'kg'), ('Salchichón', 'kg'), ('Lomo embuchado', 'kg'),
-    ('Bacon', 'kg'), ('Mortadela', 'kg'), ('Fuet', 'kg'),
+    ('Jamón cocido', 'kg'), ('Pechuga de pavo', 'kg'), ('Chorizo', 'kg'),
+    ('Salchichón', 'kg'), ('Lomo embuchado', 'kg'), ('Bacon', 'kg'), ('Fuet', 'kg'),
 }
 DROGUERIA = {
     ('Papel higiénico', 'ud'), ('Papel de cocina', 'ud'), ('Bolsas de basura', 'ud'),
-    ('Detergente', 'l'), ('Suavizante', 'l'), ('Lavavajillas', 'l'), ('Lejía', 'l'),
-    ('Friegasuelos', 'l'), ('Limpiador multiusos', 'l'), ('Gel de ducha', 'l'),
-    ('Champú', 'l'), ('Pasta de dientes', 'l'), ('Desodorante', 'l'),
+    ('Lavavajillas', 'l'), ('Lejía', 'l'), ('Friegasuelos', 'l'), ('Limpiador multiusos', 'l'),
+    ('Gel de ducha', 'l'), ('Champú', 'l'), ('Pasta de dientes', 'l'), ('Desodorante', 'l'),
 }
 
 
@@ -55,7 +53,7 @@ def search(name, unit, cp, lidl_plus=False):
         candidates = []
         for p in page.get('productos', []):
             title = p.get('nombre', '')
-            exclude = {'frito','frita','cocidas','curry','desecado','picos','untar','tarrina','picada','salsa','zumo','polvo','concentrado','triturado','relleno'}
+            exclude = {'frito','frita','cocidas','curry','desecado','picos','untar','tarrina','picada','salsa','zumo','polvo','concentrado','triturado','relleno','humedo','humedas'}
             if exclude.intersection(words(title)) - set(words(name)):
                 continue
             query = words(name)

@@ -17,7 +17,8 @@ jobs:
         run: |
           xcodebuild -project ios/ChefCompra.xcodeproj -target ChefCompra -sdk iphonesimulator \
             -quiet \
-            CODE_SIGNING_ALLOWED=NO build
+            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS="-Xfrontend -solver-expression-time-threshold=600" build
   catalogo:
     runs-on: ubuntu-latest
     timeout-minutes: 30
