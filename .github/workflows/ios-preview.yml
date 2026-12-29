@@ -18,4 +18,13 @@ jobs:
         working-directory: ios
         run: |
           xcodebuild -version
-          xcodebuild -project ChefCompra.xcodeproj -scheme ChefCompra -configuration Release -sdk "${{ matrix.sdk }}" -destination "generic/platform=${{ matrix.sdk == 'iphoneos' && 'iOS' || 'iOS Simulator' }}" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project ChefCompra.xcodeproj -scheme ChefCompra -configuration Release -sdk "${{ matrix.sdk }}" -destination "generic/platform=${{ matrix.sdk == 'iphoneos' && 'iOS' || 'iOS Simulator' }}" -derivedDataPath "$RUNNER_TEMP/chef-build" CODE_SIGNING_ALLOWED=NO build
+      - name: Conservar app compilada
+        run: |
+          cd "$RUNNER_TEMP/chef-build/Build/Products/Release-${{ matrix.sdk }}"
+          ditto -c -k --keepParent ChefCompra.app "$RUNNER_TEMP/ChefCompra-${{ matrix.sdk }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChefCompra-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/ChefCompra-${{ matrix.sdk }}.zip
+          retention-days: 7
