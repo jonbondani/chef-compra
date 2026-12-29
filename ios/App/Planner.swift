@@ -15,35 +15,45 @@ struct AddFood: View {
     _unit = State(initialValue: initial?.unit ?? "kg")
     _count = State(initialValue: initial?.name == "Huevos" ? "6" : "1")
   }
+  private var catalogFoods: [Food] {
+    let foods = Set(h.book.history.map(\.food))
+    return foods.filter { name.clean.isEmpty || $0.name.key.contains(name.key) }
+      .sorted { $0.name < $1.name }
+  }
+
+  private var barcodeField: some View {
+    HStack {
+      TextField("Código de barras", text: $code).keyboardType(.numberPad)
+      if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+        Button("Escanear", systemImage: "barcode.viewfinder") { scanning = true }
+      }
+    }.task(id: code) {
+      reference = ""
+      if let match = h.book.codes?[code] {
+        name = match.name
+        unit = match.unit
+      } else if [8, 12, 13, 14].contains(code.count) {
+        let rows = (try? await h.catalog()) ?? h.book.history
+        guard !Task.isCancelled, let match = rows.first(where: { $0.ean == code }) else {
+          return
+        }
+        reference = match.source
+        name = match.name
+        unit = match.unit
+        if let pack = match.pack { count = qty(pack) }
+      }
+    }.sheet(isPresented: $scanning) {
+      ScanCode { value in
+        code = value
+        scanning = false
+      }
+    }
+  }
+
   var body: some View {
     NavigationStack {
       Form {
-        HStack {
-          TextField("Código de barras", text: $code).keyboardType(.numberPad)
-          if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-            Button("Escanear", systemImage: "barcode.viewfinder") { scanning = true }
-          }
-        }.task(id: code) {
-          reference = ""
-          if let match = h.book.codes?[code] {
-            name = match.name
-            unit = match.unit
-          } else if [8, 12, 13, 14].contains(code.count) {
-            let rows = (try? await h.catalog()) ?? h.book.history
-            guard !Task.isCancelled, let match = rows.first(where: { $0.ean == code }) else {
-              return
-            }
-            reference = match.source
-            name = match.name
-            unit = match.unit
-            if let pack = match.pack { count = qty(pack) }
-          }
-        }.sheet(isPresented: $scanning) {
-          ScanCode { value in
-            code = value
-            scanning = false
-          }
-        }
+        barcodeField
         if !reference.isEmpty {
           small(reference)
         } else if !code.isEmpty && h.book.codes?[code] == nil {
@@ -54,11 +64,7 @@ struct AddFood: View {
         Picker("Unidad", selection: $unit) { ForEach(units, id: \.self) { Text($0) } }.pickerStyle(
           .segmented)
         Section("Catálogo") {
-          ForEach(
-            Set(h.book.history.map(\.food)).filter {
-              name.clean.isEmpty || $0.name.key.contains(name.key)
-            }.sorted { $0.name < $1.name }
-          ) { f in
+          ForEach(catalogFoods) { f in
             Button("\(f.name) · \(f.unit)") {
               name = f.name
               unit = f.unit
@@ -108,26 +114,32 @@ struct Planner: View {
       } footer: {
         Text("Los ingredientes se suman a Mi compra al guardar cada plato.")
       }
-      ForEach(0..<7, id: \.self) { i in
+      ForEach(days.indices, id: \.self) { i in
         Section(days[i] + " · " + label(day(h.start, i))) {
-          ForEach(2 * i..<(2 * i + 2), id: \.self) { base in
-            ForEach(
-              ([base] + h.week.meals.keys.filter { $0 >= 14 && $0 % 14 == base }.sorted()),
-              id: \.self
-            ) { slot in
-              MealRow(slot: slot)
-            }
-            if h.week.meals[base] != nil {
-              NavigationLink(base % 2 == 0 ? "+ Otra comida" : "+ Otra cena") {
-                EditMeal(slot: h.week.nextSlot(base), meal: nil)
-              }
-            }
-          }
+          MealSlots(base: 2 * i)
+          MealSlots(base: 2 * i + 1)
         }
       }
     }.navigationTitle("Menú semanal")
   }
 }
+
+private struct MealSlots: View {
+  @Environment(Home.self) var h
+  let base: Int
+
+  var body: some View {
+    ForEach(h.week.slots(for: base), id: \.self) { slot in
+      MealRow(slot: slot)
+    }
+    if h.week.meals[base] != nil {
+      NavigationLink(base % 2 == 0 ? "+ Otra comida" : "+ Otra cena") {
+        EditMeal(slot: h.week.nextSlot(base), meal: nil)
+      }
+    }
+  }
+}
+
 private struct MealRow: View {
   @Environment(Home.self) var h
   let slot: Int
@@ -169,10 +181,8 @@ struct EditMeal: View {
     _people = State(initialValue: meal?.people ?? 2)
   }
   var body: some View {
-    let choices = h.book.dishes.merging(
-      h.week.meals[slot].map { [$0.dish: $0.ingredients ?? h.book.dishes[$0.dish] ?? [:]] } ?? [:]
-    ) { _, saved in saved }
-    let recipe = choices[dish] ?? [:]
+    let choices = h.book.dishes(for: h.week.meals[slot])
+    let recipe: Basket = choices[dish] ?? [:]
     Form {
       Picker("Plato", selection: $dish) {
         ForEach(choices.keys.sorted(), id: \.self) { Text($0) }
@@ -180,20 +190,8 @@ struct EditMeal: View {
       Stepper("Personas · \(people)", value: $people, in: 1...30)
       TextField("Para quién · vacío para todos", text: $person)
       small("Por ración · " + nutritionLabel(recipe))
-      Section("Ingredientes para \(people)") {
-        ForEach(recipe.keys.sorted { $0.name < $1.name }) { f in
-          LabeledContent(f.name, value: qty((recipe[f] ?? 0) * Double(people)) + " " + f.unit)
-        }
-      }
-      Button("Guardar y actualizar compra") {
-        h.week.plan(
-          slot,
-          Meal(
-            dish: dish, people: people, ingredients: recipe,
-            person: person.clean.isEmpty ? nil : person.clean))
-        for f in recipe.keys { h.lookup(f) }
-        dismiss()
-      }
+      ingredientsSection(recipe)
+      Button("Guardar y actualizar compra") { save(recipe) }
       if h.week.meals[slot] != nil {
         Button("Quitar plato", role: .destructive) {
           h.week.plan(slot, nil)
@@ -201,5 +199,24 @@ struct EditMeal: View {
         }
       }
     }.navigationTitle(slot % 2 == 0 ? "Comida" : "Cena")
+  }
+
+  private func ingredientsSection(_ recipe: Basket) -> some View {
+    let foods = recipe.keys.sorted { $0.name < $1.name }
+    return Section("Ingredientes para \(people)") {
+      ForEach(foods) { food in
+        let amount = (recipe[food] ?? 0) * Double(people)
+        LabeledContent(food.name, value: qty(amount) + " " + food.unit)
+      }
+    }
+  }
+
+  private func save(_ recipe: Basket) {
+    let meal = Meal(
+      dish: dish, people: people, ingredients: recipe,
+      person: person.clean.isEmpty ? nil : person.clean)
+    h.week.plan(slot, meal)
+    for food in recipe.keys { h.lookup(food) }
+    dismiss()
   }
 }

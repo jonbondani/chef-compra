@@ -1,0 +1,21 @@
+name: Chef Compra iOS
+on:
+  push:
+    branches: [preview/pr2-xcode]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphonesimulator, iphoneos]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar app
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild -project ChefCompra.xcodeproj -scheme ChefCompra -configuration Release -sdk "${{ matrix.sdk }}" -destination "generic/platform=${{ matrix.sdk == 'iphoneos' && 'iOS' || 'iOS Simulator' }}" CODE_SIGNING_ALLOWED=NO build

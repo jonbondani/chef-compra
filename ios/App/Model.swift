@@ -75,6 +75,11 @@ struct Preferences: Equatable {
   }
 }
 extension Week {
+  func slots(for base: Int) -> [Int] {
+    let extras = meals.keys.filter { $0 >= 14 && $0 % 14 == base }
+    return [base] + extras.sorted()
+  }
+
   func nextSlot(_ base: Int) -> Int {
     var i = base
     while meals[i] != nil { i += 14 }
@@ -162,6 +167,15 @@ struct Book: Codable {
   var lidlPlus: Bool?
   var travel: Int?
   var dishes: [String: Basket] { recipes.merging(custom ?? [:]) { a, _ in a } }
+  func dishes(for meal: Meal?) -> [String: Basket] {
+    var choices = dishes
+    if let meal {
+      let ingredients: Basket = meal.ingredients ?? choices[meal.dish] ?? [:]
+      choices[meal.dish] = ingredients
+    }
+    return choices
+  }
+
   func prices(_ food: Food) -> [Quote] {
     let rows = history.filter {
       $0.food == food && $0.cents > 0
